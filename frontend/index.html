@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>JogaFacil - Demo Entrega 2</title>
+  <title>JogaFacil - Demo Entrega 3</title>
   <style>
     body { font-family: Arial, sans-serif; margin: 24px; color: #222; }
     h1 { margin-bottom: 4px; }
@@ -25,12 +25,29 @@
   </style>
 </head>
 <body>
-  <h1>JogaFacil - Entrega 2</h1>
+  <h1>JogaFacil - Entrega 3</h1>
   <p class="sub">
-    Dois servicos FastAPI comunicando via REST: <b>court-service</b> (quadras) e
-    <b>match-service</b> (partidas). A pagina e servida pelo nginx, que encaminha
-    <code>/courts</code> e <code>/matches</code> para cada servico.
+    Coordenacao, nomeacao e consistencia: <b>court-service</b> (quadras) e tres replicas do
+    <b>match-service</b> (partidas). O nginx encaminha <code>/courts</code> e
+    <code>/matches</code>, e tambem expoe cada replica em <code>/replica1/</code>,
+    <code>/replica2/</code> e <code>/replica3/</code>.
   </p>
+
+  <section>
+    <h2>Coordenacao e replicas <button onclick="carregarReplicas()">Atualizar</button></h2>
+    <p class="sub">
+      O lider recebe as escritas e replica o estado para os seguidores. Use os botoes
+      para pausar a replicacao de uma replica e observar a consistencia eventual.
+    </p>
+    <table id="tabela-replicas">
+      <thead><tr><th>Replica</th><th>No</th><th>Papel</th><th>Lider</th><th>Versao</th><th>Partidas</th><th>Replicacao</th><th>Acoes</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="aviso-cluster" class="ok"></p>
+
+    <h2 style="margin-top:16px">Esquema de nomeacao (/naming)</h2>
+    <pre id="naming">Carregando...</pre>
+  </section>
 
   <section>
     <h2>Quadras (court-service) <button onclick="carregarQuadras()">Atualizar</button></h2>
@@ -78,6 +95,55 @@
       const pre = document.getElementById('resultado');
       pre.textContent = 'HTTP ' + status + '\n' + JSON.stringify(dados, null, 2);
       pre.className = status >= 200 && status < 300 ? '' : 'erro';
+    }
+
+    async function carregarReplicas() {
+      const tbody = document.querySelector('#tabela-replicas tbody');
+      tbody.innerHTML = '';
+
+      for (const numero of [1, 2, 3]) {
+        try {
+          const resposta = await fetch('/replica' + numero + '/cluster/status');
+          const dados = await resposta.json();
+          const pausada = dados.replication_paused;
+          tbody.innerHTML += '<tr>' +
+            '<td>match-' + dados.node_id + '</td>' +
+            '<td>' + dados.node_id + '</td>' +
+            '<td class="' + (dados.role === 'leader' ? 'ok' : '') + '">' + dados.role + '</td>' +
+            '<td>' + (dados.leader || '-') + '</td>' +
+            '<td>' + dados.version + '</td>' +
+            '<td>' + dados.matches_count + '</td>' +
+            '<td class="' + (pausada ? 'erro-msg' : '') + '">' + (pausada ? 'pausada' : 'ativa') + '</td>' +
+            '<td><button onclick="alternarLag(' + numero + ', ' + (!pausada) + ')">' +
+            (pausada ? 'Retomar' : 'Pausar') + '</button></td>' +
+            '</tr>';
+        } catch (erro) {
+          tbody.innerHTML += '<tr><td>match-' + numero + '</td>' +
+            '<td colspan="7" class="erro-msg">indisponivel</td></tr>';
+        }
+      }
+
+      try {
+        const resposta = await fetch('/naming');
+        document.getElementById('naming').textContent =
+          JSON.stringify(await resposta.json(), null, 2);
+      } catch (erro) {
+        document.getElementById('naming').textContent = 'naming indisponivel';
+      }
+    }
+
+    async function alternarLag(numero, habilitar) {
+      const resposta = await fetch('/replica' + numero + '/internal/lag', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: habilitar })
+      });
+      const dados = await resposta.json();
+      const aviso = document.getElementById('aviso-cluster');
+      aviso.className = 'ok';
+      aviso.textContent = 'Replica match-' + numero + ': replicacao ' +
+        (dados.replication_paused ? 'pausada' : 'ativa') + '.';
+      carregarReplicas();
     }
 
     async function carregarQuadras() {
@@ -136,6 +202,7 @@
         mostrarResposta(resposta.status, dados);
       }
       carregarPartidas();
+      carregarReplicas();
     }
 
     document.getElementById('form-quadra').addEventListener('submit', async (evento) => {
@@ -199,10 +266,12 @@
         aviso.textContent = dados.detail || 'Erro ao criar a partida.';
       }
       carregarPartidas();
+      carregarReplicas();
     });
 
     carregarQuadras();
     carregarPartidas();
+    carregarReplicas();
   </script>
 </body>
 </html>
