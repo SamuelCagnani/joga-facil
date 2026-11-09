@@ -1,5 +1,9 @@
 # Entrega 2 — Comunicação entre os Serviços
 
+> Nota: este documento registra a Entrega 2, quando o `match-service` tinha apenas uma
+> instância. A partir da Entrega 3 ele tem três réplicas; consulte
+> [entrega3-coordenacao-nomeacao-consistencia.md](entrega3-coordenacao-nomeacao-consistencia.md).
+
 ## 1. Visão geral
 
 A Entrega 2 pede dois serviços se comunicando via RPC/REST. Foram implementados:
