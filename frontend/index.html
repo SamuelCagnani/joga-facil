@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>JogaFacil - Demo Entrega 3</title>
+  <title>JogaFacil - Entrega 4</title>
   <style>
     body { font-family: Arial, sans-serif; margin: 24px; color: #222; }
     h1 { margin-bottom: 4px; }
     .sub { color: #666; margin-top: 0; }
     section { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-top: 20px; }
     h2 { margin-top: 0; font-size: 18px; }
+    h3 { font-size: 15px; margin-bottom: 8px; }
     button { cursor: pointer; padding: 6px 12px; }
     table { border-collapse: collapse; width: 100%; margin-top: 8px; }
     th, td { border: 1px solid #ddd; padding: 6px 8px; text-align: left; font-size: 14px; }
@@ -22,25 +23,55 @@
     .ok { color: #0a7d2c; font-weight: bold; }
     .erro-msg { color: #c0392b; font-weight: bold; }
     .apagar { background: #fdecea; border: 1px solid #c0392b; color: #c0392b; border-radius: 4px; padding: 4px 8px; }
+    .oculto { display: none; }
+    .usuario { background: #eef6ff; border: 1px solid #b8d8f5; border-radius: 6px; padding: 10px; }
   </style>
 </head>
 <body>
-  <h1>JogaFacil - Entrega 3</h1>
+  <h1>JogaFacil - Entrega 4</h1>
   <p class="sub">
-    Coordenacao, nomeacao e consistencia: <b>court-service</b> (quadras) e tres replicas do
-    <b>match-service</b> (partidas). O nginx encaminha <code>/courts</code> e
-    <code>/matches</code>, e tambem expoe cada replica em <code>/replica1/</code>,
-    <code>/replica2/</code> e <code>/replica3/</code>.
+    Tolerancia a falhas, seguranca e observabilidade. O nginx encaminha
+    <code>/auth</code>, <code>/courts</code> e <code>/matches</code>. As rotas
+    <code>/replica1/</code>, <code>/replica2/</code> e <code>/replica3/</code>
+    expoem cada replica do match-service.
   </p>
+
+  <section>
+    <h2>Conta</h2>
+    <div id="usuario-logado" class="usuario oculto">
+      Logado como <b id="nome-usuario"></b>
+      (<span id="papel-usuario"></span>)
+      <button onclick="sair()">Sair</button>
+    </div>
+
+    <div id="bloco-auth">
+      <h3>Entrar</h3>
+      <form id="form-login">
+        <label>Email <input id="login-email" type="email" required></label>
+        <label>Senha <input id="login-senha" type="password" required></label>
+        <button type="submit">Entrar</button>
+      </form>
+
+      <h3 style="margin-top:12px">Registrar</h3>
+      <form id="form-registro">
+        <label>Nome <input id="registro-nome" required></label>
+        <label>Email <input id="registro-email" type="email" required></label>
+        <label>Senha <input id="registro-senha" type="password" minlength="8" required></label>
+        <button type="submit">Registrar</button>
+      </form>
+    </div>
+
+    <p id="aviso-auth" class="ok"></p>
+  </section>
 
   <section>
     <h2>Coordenacao e replicas <button onclick="carregarReplicas()">Atualizar</button></h2>
     <p class="sub">
-      O lider recebe as escritas e replica o estado para os seguidores. Use os botoes
-      para pausar a replicacao de uma replica e observar a consistencia eventual.
+      O lider recebe as escritas e replica o estado para os seguidores. O admin
+      pode pausar a replicacao de uma replica para observar a consistencia eventual.
     </p>
     <table id="tabela-replicas">
-      <thead><tr><th>Replica</th><th>No</th><th>Papel</th><th>Lider</th><th>Versao</th><th>Partidas</th><th>Replicacao</th><th>Acoes</th></tr></thead>
+      <thead><tr><th>Replica</th><th>No</th><th>Papel</th><th>Lider</th><th>Termo</th><th>Versao</th><th>Partidas</th><th>Replicacao</th><th>Acoes</th></tr></thead>
       <tbody></tbody>
     </table>
     <p id="aviso-cluster" class="ok"></p>
@@ -56,13 +87,15 @@
       <tbody></tbody>
     </table>
 
-    <h2 style="margin-top:16px">Cadastrar Quadra</h2>
-    <form id="form-quadra">
-      <label>Nome <input id="novo-nome" placeholder="Arena Nova" required></label>
-      <label>Endereco <input id="novo-endereco" placeholder="Rua C, 300" required></label>
-      <label>Preco/hora <input id="novo-preco" type="number" min="0" step="0.01" value="100" required></label>
-      <button type="submit">Cadastrar</button>
-    </form>
+    <div id="bloco-nova-quadra" class="oculto">
+      <h2 style="margin-top:16px">Cadastrar Quadra</h2>
+      <form id="form-quadra">
+        <label>Nome <input id="novo-nome" placeholder="Arena Nova" required></label>
+        <label>Endereco <input id="novo-endereco" placeholder="Rua C, 300" required></label>
+        <label>Preco/hora <input id="novo-preco" type="number" min="0" step="0.01" value="100" required></label>
+        <button type="submit">Cadastrar</button>
+      </form>
+    </div>
     <p id="aviso-quadra" class="ok"></p>
   </section>
 
@@ -72,29 +105,137 @@
       <thead><tr><th>ID</th><th>Titulo</th><th>Quadra</th><th>Data</th><th>Horario</th><th>Jogadores</th><th>Preco</th><th>Acoes</th></tr></thead>
       <tbody></tbody>
     </table>
-    <p id="aviso-comunicacao" class="ok"></p>
-  </section>
 
-  <section>
-    <h2>Criar Partida</h2>
-    <form id="form-partida">
-      <label>Quadra <input id="court_id" list="quadras-lista" placeholder="escolha ou digite um id" required><datalist id="quadras-lista"></datalist></label>
-      <label>Titulo <input id="title" value="Pelada Quinta" required></label>
-      <label>Data <input id="date" type="date" value="2026-10-02" required></label>
-      <label>Inicio <input id="start_time" type="time" value="20:00" required></label>
-      <label>Fim <input id="end_time" type="time" value="21:30" required></label>
-      <label>Vagas <input id="max_players" type="number" value="12" required></label>
-      <label>Preco/jogador <input id="price_per_player" type="number" value="20" required></label>
-      <button type="submit">Criar</button>
-    </form>
+    <div id="bloco-nova-partida" class="oculto">
+      <h2 style="margin-top:16px">Criar Partida</h2>
+      <form id="form-partida">
+        <label>Quadra <input id="court_id" list="quadras-lista" placeholder="escolha ou digite um id" required><datalist id="quadras-lista"></datalist></label>
+        <label>Titulo <input id="title" value="Pelada Quinta" required></label>
+        <label>Data <input id="date" type="date" value="2030-01-01" required></label>
+        <label>Inicio <input id="start_time" type="time" value="20:00" required></label>
+        <label>Fim <input id="end_time" type="time" value="21:30" required></label>
+        <label>Vagas <input id="max_players" type="number" value="12" required></label>
+        <label>Preco/jogador <input id="price_per_player" type="number" value="20" required></label>
+        <button type="submit">Criar</button>
+      </form>
+    </div>
+    <p id="aviso-comunicacao" class="ok"></p>
     <pre id="resultado">A resposta da API aparece aqui.</pre>
   </section>
 
+  <section id="secao-usuarios" class="oculto">
+    <h2>Usuarios (admin) <button onclick="carregarUsuarios()">Atualizar</button></h2>
+    <table id="tabela-usuarios">
+      <thead><tr><th>ID</th><th>Nome</th><th>Email</th><th>Papel</th><th>Acao</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="aviso-usuarios" class="ok"></p>
+  </section>
+
   <script>
+    const TOKEN_KEY = 'jogafacil_token';
+    let usuarioAtual = null;
+
+    function token() {
+      return localStorage.getItem(TOKEN_KEY);
+    }
+
+    function authHeaders() {
+      return token() ? { Authorization: 'Bearer ' + token() } : {};
+    }
+
+    async function apiFetch(url, opcoes = {}) {
+      const headers = { ...(opcoes.headers || {}), ...authHeaders() };
+      const resposta = await fetch(url, { ...opcoes, headers });
+      if (resposta.status === 401) {
+        sair(false);
+        throw new Error('Sessao expirada. Entre novamente.');
+      }
+      return resposta;
+    }
+
+    function papelPermitido(...papeis) {
+      return usuarioAtual !== null && papeis.includes(usuarioAtual.role);
+    }
+
+    function mostrarAviso(id, texto, erro = false) {
+      const aviso = document.getElementById(id);
+      aviso.className = erro ? 'erro-msg' : 'ok';
+      aviso.textContent = texto;
+    }
+
     function mostrarResposta(status, dados) {
       const pre = document.getElementById('resultado');
       pre.textContent = 'HTTP ' + status + '\n' + JSON.stringify(dados, null, 2);
       pre.className = status >= 200 && status < 300 ? '' : 'erro';
+    }
+
+    function atualizarInterface() {
+      const logado = document.getElementById('usuario-logado');
+      const blocoAuth = document.getElementById('bloco-auth');
+      const blocoQuadra = document.getElementById('bloco-nova-quadra');
+      const blocoPartida = document.getElementById('bloco-nova-partida');
+      const secaoUsuarios = document.getElementById('secao-usuarios');
+
+      if (usuarioAtual === null) {
+        logado.classList.add('oculto');
+        blocoAuth.classList.remove('oculto');
+        blocoQuadra.classList.add('oculto');
+        blocoPartida.classList.add('oculto');
+        secaoUsuarios.classList.add('oculto');
+        return;
+      }
+
+      logado.classList.remove('oculto');
+      blocoAuth.classList.add('oculto');
+      document.getElementById('nome-usuario').textContent = usuarioAtual.name;
+      document.getElementById('papel-usuario').textContent = usuarioAtual.role;
+
+      blocoQuadra.classList.toggle(
+        'oculto',
+        !papelPermitido('OWNER', 'ADMIN')
+      );
+      blocoPartida.classList.toggle(
+        'oculto',
+        !papelPermitido('ORGANIZER', 'ADMIN')
+      );
+      secaoUsuarios.classList.toggle('oculto', !papelPermitido('ADMIN'));
+
+      if (papelPermitido('ADMIN')) {
+        carregarUsuarios();
+      }
+    }
+
+    async function carregarUsuario() {
+      if (!token()) {
+        usuarioAtual = null;
+        atualizarInterface();
+        return;
+      }
+
+      try {
+        const resposta = await fetch('/auth/me', { headers: authHeaders() });
+        if (!resposta.ok) {
+          throw new Error('sessao invalida');
+        }
+        usuarioAtual = await resposta.json();
+      } catch (erro) {
+        localStorage.removeItem(TOKEN_KEY);
+        usuarioAtual = null;
+      }
+
+      atualizarInterface();
+    }
+
+    function sair(recarregar = true) {
+      localStorage.removeItem(TOKEN_KEY);
+      usuarioAtual = null;
+      atualizarInterface();
+      if (recarregar) {
+        carregarQuadras();
+        carregarPartidas();
+        carregarReplicas();
+      }
     }
 
     async function carregarReplicas() {
@@ -106,20 +247,26 @@
           const resposta = await fetch('/replica' + numero + '/cluster/status');
           const dados = await resposta.json();
           const pausada = dados.replication_paused;
+          const podePausar = papelPermitido('ADMIN');
+          const acao = podePausar
+            ? '<button onclick="alternarLag(' + numero + ', ' + (!pausada) + ')">' +
+              (pausada ? 'Retomar' : 'Pausar') + '</button>'
+            : '-';
+
           tbody.innerHTML += '<tr>' +
             '<td>match-' + dados.node_id + '</td>' +
             '<td>' + dados.node_id + '</td>' +
             '<td class="' + (dados.role === 'leader' ? 'ok' : '') + '">' + dados.role + '</td>' +
             '<td>' + (dados.leader || '-') + '</td>' +
+            '<td>' + dados.term + '</td>' +
             '<td>' + dados.version + '</td>' +
             '<td>' + dados.matches_count + '</td>' +
             '<td class="' + (pausada ? 'erro-msg' : '') + '">' + (pausada ? 'pausada' : 'ativa') + '</td>' +
-            '<td><button onclick="alternarLag(' + numero + ', ' + (!pausada) + ')">' +
-            (pausada ? 'Retomar' : 'Pausar') + '</button></td>' +
+            '<td>' + acao + '</td>' +
             '</tr>';
         } catch (erro) {
           tbody.innerHTML += '<tr><td>match-' + numero + '</td>' +
-            '<td colspan="7" class="erro-msg">indisponivel</td></tr>';
+            '<td colspan="8" class="erro-msg">indisponivel</td></tr>';
         }
       }
 
@@ -133,16 +280,26 @@
     }
 
     async function alternarLag(numero, habilitar) {
-      const resposta = await fetch('/replica' + numero + '/internal/lag', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: habilitar })
-      });
-      const dados = await resposta.json();
-      const aviso = document.getElementById('aviso-cluster');
-      aviso.className = 'ok';
-      aviso.textContent = 'Replica match-' + numero + ': replicacao ' +
-        (dados.replication_paused ? 'pausada' : 'ativa') + '.';
+      if (!papelPermitido('ADMIN')) {
+        mostrarAviso('aviso-cluster', 'Apenas admin pode alterar a replicacao.', true);
+        return;
+      }
+
+      try {
+        const resposta = await apiFetch('/replica' + numero + '/admin/lag', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: habilitar })
+        });
+        const dados = await resposta.json();
+        mostrarAviso(
+          'aviso-cluster',
+          'Replica match-' + numero + ': replicacao ' +
+            (dados.replication_paused ? 'pausada' : 'ativa') + '.'
+        );
+      } catch (erro) {
+        mostrarAviso('aviso-cluster', erro.message, true);
+      }
       carregarReplicas();
     }
 
@@ -156,23 +313,29 @@
       lista.innerHTML = '';
 
       for (const quadra of quadras) {
+        const podeApagar = papelPermitido('OWNER', 'ADMIN');
+        const acao = podeApagar
+          ? `<button class="apagar" onclick="apagarQuadra('${quadra.id}')">Apagar</button>`
+          : '-';
+
         tbody.innerHTML += `<tr><td>${quadra.id}</td><td>${quadra.name}</td>` +
                            `<td>${quadra.address}</td><td>R$ ${quadra.price_per_hour}</td>` +
-                           `<td><button class="apagar" onclick="apagarQuadra('${quadra.id}')">Apagar</button></td></tr>`;
+                           `<td>${acao}</td></tr>`;
         lista.innerHTML += `<option value="${quadra.id}" label="${quadra.name}">${quadra.name}</option>`;
       }
     }
 
     async function apagarQuadra(id) {
-      const resposta = await fetch('/courts/' + id, { method: 'DELETE' });
-      const aviso = document.getElementById('aviso-quadra');
-      if (resposta.status === 204) {
-        aviso.className = 'ok';
-        aviso.textContent = 'Quadra ' + id + ' apagada.';
-      } else {
-        const dados = await resposta.json();
-        aviso.className = 'erro-msg';
-        aviso.textContent = 'HTTP ' + resposta.status + ': ' + (dados.detail || JSON.stringify(dados));
+      try {
+        const resposta = await apiFetch('/courts/' + id, { method: 'DELETE' });
+        if (resposta.status === 204) {
+          mostrarAviso('aviso-quadra', 'Quadra ' + id + ' apagada.');
+        } else {
+          const dados = await resposta.json();
+          mostrarAviso('aviso-quadra', 'HTTP ' + resposta.status + ': ' + (dados.detail || JSON.stringify(dados)), true);
+        }
+      } catch (erro) {
+        mostrarAviso('aviso-quadra', erro.message, true);
       }
       carregarQuadras();
     }
@@ -184,58 +347,162 @@
       const tbody = document.querySelector('#tabela-partidas tbody');
       tbody.innerHTML = '';
       for (const partida of partidas) {
+        const podeApagar = papelPermitido('ORGANIZER', 'ADMIN');
+        const acao = podeApagar
+          ? `<button class="apagar" onclick="apagarPartida('${partida.id}')">Apagar</button>`
+          : '-';
+
         tbody.innerHTML += `<tr><td>${partida.id}</td><td>${partida.title}</td>` +
                            `<td>${partida.court_name}</td><td>${partida.date}</td>` +
                            `<td>${partida.start_time} - ${partida.end_time}</td>` +
                            `<td>${partida.max_players}</td><td>R$ ${partida.price_per_player}</td>` +
-                           `<td><button class="apagar" onclick="apagarPartida('${partida.id}')">Apagar</button></td></tr>`;
+                           `<td>${acao}</td></tr>`;
       }
     }
 
     async function apagarPartida(id) {
-      const resposta = await fetch('/matches/' + id, { method: 'DELETE' });
-      if (resposta.status === 204) {
-        document.getElementById('resultado').className = '';
-        document.getElementById('resultado').textContent = 'Reserva ' + id + ' apagada.';
-      } else {
-        const dados = await resposta.json();
-        mostrarResposta(resposta.status, dados);
+      try {
+        const resposta = await apiFetch('/matches/' + id, { method: 'DELETE' });
+        if (resposta.status === 204) {
+          document.getElementById('resultado').className = '';
+          document.getElementById('resultado').textContent = 'Reserva ' + id + ' apagada.';
+        } else {
+          const dados = await resposta.json();
+          mostrarResposta(resposta.status, dados);
+        }
+      } catch (erro) {
+        mostrarResposta(401, { detail: erro.message });
       }
       carregarPartidas();
       carregarReplicas();
     }
 
+    async function carregarUsuarios() {
+      try {
+        const resposta = await apiFetch('/users');
+        if (!resposta.ok) {
+          return;
+        }
+        const usuarios = await resposta.json();
+        const tbody = document.querySelector('#tabela-usuarios tbody');
+        tbody.innerHTML = '';
+
+        for (const usuario of usuarios) {
+          const opcoes = ['PLAYER', 'ORGANIZER', 'OWNER', 'ADMIN']
+            .map((papel) => `<option value="${papel}" ${papel === usuario.role ? 'selected' : ''}>${papel}</option>`)
+            .join('');
+
+          tbody.innerHTML += `<tr><td>${usuario.id}</td><td>${usuario.name}</td>` +
+            `<td>${usuario.email}</td><td>${usuario.role}</td>` +
+            `<td><select id="papel-${usuario.id}">${opcoes}</select> ` +
+            `<button onclick="alterarPapel('${usuario.id}')">Salvar</button></td></tr>`;
+        }
+      } catch (erro) {
+        mostrarAviso('aviso-usuarios', erro.message, true);
+      }
+    }
+
+    async function alterarPapel(id) {
+      const papel = document.getElementById('papel-' + id).value;
+      try {
+        const resposta = await apiFetch('/users/' + id + '/role', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: papel })
+        });
+        const dados = await resposta.json();
+        if (resposta.ok) {
+          mostrarAviso('aviso-usuarios', 'Papel de ' + dados.email + ' alterado para ' + dados.role + '.');
+          carregarUsuarios();
+        } else {
+          mostrarAviso('aviso-usuarios', dados.detail || 'Erro ao alterar papel.', true);
+        }
+      } catch (erro) {
+        mostrarAviso('aviso-usuarios', erro.message, true);
+      }
+    }
+
+    document.getElementById('form-login').addEventListener('submit', async (evento) => {
+      evento.preventDefault();
+      const resposta = await fetch('/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: document.getElementById('login-email').value,
+          password: document.getElementById('login-senha').value
+        })
+      });
+      const dados = await resposta.json();
+
+      if (resposta.ok) {
+        localStorage.setItem(TOKEN_KEY, dados.token);
+        usuarioAtual = dados.user;
+        atualizarInterface();
+        mostrarAviso('aviso-auth', 'Bem-vindo, ' + dados.user.name + '.');
+        carregarQuadras();
+        carregarPartidas();
+        carregarReplicas();
+      } else {
+        mostrarAviso('aviso-auth', dados.detail || 'Falha no login.', true);
+      }
+    });
+
+    document.getElementById('form-registro').addEventListener('submit', async (evento) => {
+      evento.preventDefault();
+      const resposta = await fetch('/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: document.getElementById('registro-nome').value,
+          email: document.getElementById('registro-email').value,
+          password: document.getElementById('registro-senha').value
+        })
+      });
+      const dados = await resposta.json();
+
+      if (resposta.ok) {
+        localStorage.setItem(TOKEN_KEY, dados.token);
+        usuarioAtual = dados.user;
+        atualizarInterface();
+        mostrarAviso('aviso-auth', 'Conta criada. Voce entrou como PLAYER.');
+        carregarQuadras();
+        carregarPartidas();
+        carregarReplicas();
+      } else {
+        mostrarAviso('aviso-auth', dados.detail || 'Falha no registro.', true);
+      }
+    });
+
     document.getElementById('form-quadra').addEventListener('submit', async (evento) => {
       evento.preventDefault();
-
       const corpo = {
         name: document.getElementById('novo-nome').value,
         address: document.getElementById('novo-endereco').value,
         price_per_hour: Number(document.getElementById('novo-preco').value)
       };
 
-      const resposta = await fetch('/courts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(corpo)
-      });
-      const dados = await resposta.json();
+      try {
+        const resposta = await apiFetch('/courts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(corpo)
+        });
+        const dados = await resposta.json();
 
-      const aviso = document.getElementById('aviso-quadra');
-      if (resposta.status === 201) {
-        aviso.className = 'ok';
-        aviso.textContent = 'Quadra "' + dados.name + '" cadastrada com id ' + dados.id + '.';
-        evento.target.reset();
-      } else {
-        aviso.className = 'erro-msg';
-        aviso.textContent = 'HTTP ' + resposta.status + ': ' + (dados.detail || JSON.stringify(dados));
+        if (resposta.status === 201) {
+          mostrarAviso('aviso-quadra', 'Quadra "' + dados.name + '" cadastrada com id ' + dados.id + '.');
+          evento.target.reset();
+        } else {
+          mostrarAviso('aviso-quadra', 'HTTP ' + resposta.status + ': ' + (dados.detail || JSON.stringify(dados)), true);
+        }
+      } catch (erro) {
+        mostrarAviso('aviso-quadra', erro.message, true);
       }
       carregarQuadras();
     });
 
     document.getElementById('form-partida').addEventListener('submit', async (evento) => {
       evento.preventDefault();
-
       const corpo = {
         court_id: document.getElementById('court_id').value,
         title: document.getElementById('title').value,
@@ -246,29 +513,32 @@
         price_per_player: Number(document.getElementById('price_per_player').value)
       };
 
-      const resposta = await fetch('/matches', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(corpo)
-      });
-      const dados = await resposta.json();
+      try {
+        const chave = (crypto.randomUUID && crypto.randomUUID()) || String(Date.now());
+        const resposta = await apiFetch('/matches', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': chave
+          },
+          body: JSON.stringify(corpo)
+        });
+        const dados = await resposta.json();
+        mostrarResposta(resposta.status, dados);
 
-      mostrarResposta(resposta.status, dados);
-
-      const aviso = document.getElementById('aviso-comunicacao');
-      if (resposta.status === 201) {
-        aviso.className = 'ok';
-        aviso.textContent =
-          'Atencao: o campo court_name ("' + dados.court_name +
-          '") nao foi enviado pelo formulario - ele veio do court-service via REST.';
-      } else {
-        aviso.className = 'erro-msg';
-        aviso.textContent = dados.detail || 'Erro ao criar a partida.';
+        if (resposta.status === 201) {
+          mostrarAviso('aviso-comunicacao', 'Partida criada; court_name veio do court-service via REST.');
+        } else {
+          mostrarAviso('aviso-comunicacao', dados.detail || 'Erro ao criar a partida.', true);
+        }
+      } catch (erro) {
+        mostrarResposta(401, { detail: erro.message });
       }
       carregarPartidas();
       carregarReplicas();
     });
 
+    carregarUsuario();
     carregarQuadras();
     carregarPartidas();
     carregarReplicas();
