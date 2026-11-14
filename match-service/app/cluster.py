@@ -1,8 +1,11 @@
+import logging
 import os
 import threading
 import time
 
 import requests
+
+from app.observability import LEADER_CHANGES, REPLICATION_FAILURES
 
 HEARTBEAT_INTERVAL = float(os.getenv("HEARTBEAT_INTERVAL", "1"))
 HEARTBEAT_TIMEOUT = float(os.getenv("HEARTBEAT_TIMEOUT", "3"))
@@ -31,6 +34,10 @@ def should_apply(current_version: int, incoming_version: int) -> bool:
     return incoming_version > current_version
 
 
+def termo_aceito(termo_atual: int, termo_recebido: int) -> bool:
+    return termo_recebido >= termo_atual
+
+
 def role(node_id: int, leader_id):
     if leader_id is None:
         return "candidate"
@@ -51,6 +58,8 @@ class State:
         self.matches = {}
         self.version = 0
         self.next_version = 0
+        self.term = 0
+        self.idempotency = {}
         self.lock = threading.Lock()
         self.replication_paused = False
 
@@ -64,18 +73,36 @@ class State:
 
 
 class Cluster:
-    def __init__(self, node_id: int, peers: dict, state: State):
+    def __init__(
+        self,
+        node_id: int,
+        peers: dict,
+        state: State,
+        salvar_estado=None,
+        internal_token=None,
+    ):
         self.node_id = node_id
         self.peers = peers
         self.state = state
         self.leader_id = None
         self.last_heartbeat = 0.0
+        self.pending = None
+        self.salvar_estado = salvar_estado or (lambda: None)
+        self.internal_token = internal_token or ""
         self._election_running = False
         self._election_lock = threading.Lock()
         self._started = False
 
     def log(self, mensagem: str):
-        print(f"[match-{self.node_id}] {mensagem}", flush=True)
+        logging.getLogger("match-service").info(
+            mensagem,
+            extra={"node": f"match-{self.node_id}"},
+        )
+
+    def _headers(self):
+        if not self.internal_token:
+            return {}
+        return {"X-Internal-Token": self.internal_token}
 
     @property
     def other_peers(self):
@@ -133,6 +160,7 @@ class Cluster:
                     resposta = requests.post(
                         f"{url}/internal/election",
                         json={"node_id": self.node_id},
+                        headers=self._headers(),
                         timeout=REQUEST_TIMEOUT,
                     )
                     if resposta.status_code == 200:
@@ -148,13 +176,29 @@ class Cluster:
 
     def become_leader(self):
         estado = self._pull_latest_state()
-        if estado is not None:
-            with self.state.lock:
+
+        with self.state.lock:
+            if estado is not None:
                 self.state.apply(estado["version"], estado["matches"])
+                self.state.term = max(
+                    self.state.term, estado.get("term", 0)
+                )
+            self.state.term += 1
+            self.state.next_version = max(
+                self.state.next_version, self.state.version
+            )
+            self.pending = None
+            self.salvar_estado()
 
         self.leader_id = self.node_id
         self.last_heartbeat = time.time()
-        self.log(f"sou o novo lider (versao {self.state.version})")
+        LEADER_CHANGES.labels(
+            "match-service", f"match-{self.node_id}"
+        ).inc()
+        self.log(
+            f"sou o novo lider (termo {self.state.term}, "
+            f"versao {self.state.version})"
+        )
         self._announce_leader()
 
     def _announce_leader(self):
@@ -165,7 +209,9 @@ class Cluster:
                     json={
                         "leader_id": self.node_id,
                         "version": self.state.version,
+                        "term": self.state.term,
                     },
+                    headers=self._headers(),
                     timeout=REQUEST_TIMEOUT,
                 )
             except requests.RequestException:
@@ -176,18 +222,27 @@ class Cluster:
         for peer_id, url in self.other_peers.items():
             try:
                 resposta = requests.get(
-                    f"{url}/internal/state", timeout=REQUEST_TIMEOUT
+                    f"{url}/internal/state",
+                    headers=self._headers(),
+                    timeout=REQUEST_TIMEOUT,
                 )
                 if resposta.status_code != 200:
                     continue
                 estado = resposta.json()
-                if melhor is None or estado["version"] > melhor["version"]:
+                chave = (estado["version"], estado.get("term", 0))
+                if melhor is None:
                     melhor = estado
-            except (requests.RequestException, KeyError, ValueError):
+                    melhor_chave = chave
+                elif chave > melhor_chave:
+                    melhor = estado
+                    melhor_chave = chave
+            except (requests.RequestException, KeyError, ValueError, TypeError):
                 pass
 
-        if melhor is not None and melhor["version"] > self.state.version:
-            return melhor
+        if melhor is not None:
+            chave = (melhor["version"], melhor.get("term", 0))
+            if chave > (self.state.version, self.state.term):
+                return melhor
         return None
 
     def _send_heartbeat(self):
@@ -198,7 +253,9 @@ class Cluster:
                     json={
                         "leader_id": self.node_id,
                         "version": self.state.version,
+                        "term": self.state.term,
                     },
+                    headers=self._headers(),
                     timeout=REQUEST_TIMEOUT,
                 )
             except requests.RequestException:
@@ -211,7 +268,15 @@ class Cluster:
             threading.Thread(target=self.start_election, daemon=True).start()
         return {"ok": True, "node_id": self.node_id}
 
-    def receive_coordinator(self, leader_id: int, version: int):
+    def receive_coordinator(self, leader_id: int, version: int, term: int = 0):
+        if not termo_aceito(self.state.term, term):
+            return {"ok": False, "reason": "termo antigo"}
+
+        if term > self.state.term:
+            self.state.term = term
+            self.pending = None
+            self.salvar_estado()
+
         if leader_id == self.node_id:
             self.leader_id = self.node_id
             self.last_heartbeat = time.time()
@@ -228,7 +293,15 @@ class Cluster:
             self.last_heartbeat = time.time()
         return {"ok": True}
 
-    def receive_heartbeat(self, leader_id: int, version: int):
+    def receive_heartbeat(self, leader_id: int, version: int, term: int = 0):
+        if not termo_aceito(self.state.term, term):
+            return {"ok": False, "reason": "termo antigo"}
+
+        if term > self.state.term:
+            self.state.term = term
+            self.pending = None
+            self.salvar_estado()
+
         if leader_id == self.node_id:
             return {"ok": True}
 
@@ -254,7 +327,9 @@ class Cluster:
                 return {"ok": True}
             try:
                 resposta = requests.get(
-                    f"{url}/internal/state", timeout=REQUEST_TIMEOUT
+                    f"{url}/internal/state",
+                    headers=self._headers(),
+                    timeout=REQUEST_TIMEOUT,
                 )
                 if resposta.status_code == 200:
                     estado = resposta.json()
@@ -262,6 +337,7 @@ class Cluster:
                         if self.state.apply(
                             estado["version"], estado["matches"]
                         ):
+                            self.salvar_estado()
                             self.log(
                                 f"estado sincronizado na versao "
                                 f"{estado['version']}"
@@ -270,33 +346,157 @@ class Cluster:
                 pass
         return {"ok": True}
 
-    def replicate(self, matches: dict, version: int) -> bool:
+    def prepare_replication(self, partidas: dict, versao: int) -> bool:
         acks = 1
         for peer_id, url in self.other_peers.items():
             try:
                 resposta = requests.post(
-                    f"{url}/internal/replicate",
+                    f"{url}/internal/prepare",
                     json={
                         "leader_id": self.node_id,
-                        "version": version,
-                        "matches": matches,
+                        "term": self.state.term,
+                        "version": versao,
+                        "matches": partidas,
                     },
+                    headers=self._headers(),
                     timeout=REQUEST_TIMEOUT,
                 )
-                if resposta.status_code == 200 and resposta.json().get("applied"):
+                if (
+                    resposta.status_code == 200
+                    and resposta.json().get("prepared")
+                ):
                     acks += 1
             except (requests.RequestException, ValueError):
                 pass
 
         necessario = majority(len(self.peers))
-        self.log(f"versao {version} replicada em {acks}/{len(self.peers)} nos")
+        self.log(
+            f"prepare da versao {versao} confirmado em "
+            f"{acks}/{len(self.peers)} nos"
+        )
+        if acks < necessario:
+            REPLICATION_FAILURES.labels(
+                "match-service", f"match-{self.node_id}"
+            ).inc()
         return acks >= necessario
 
-    def apply_replication(self, version: int, matches: dict) -> bool:
+    def commit_replication(self, versao: int) -> bool:
+        acks = 1
+        for peer_id, url in self.other_peers.items():
+            try:
+                resposta = requests.post(
+                    f"{url}/internal/commit",
+                    json={
+                        "leader_id": self.node_id,
+                        "term": self.state.term,
+                        "version": versao,
+                    },
+                    headers=self._headers(),
+                    timeout=REQUEST_TIMEOUT,
+                )
+                if (
+                    resposta.status_code == 200
+                    and resposta.json().get("committed")
+                ):
+                    acks += 1
+            except (requests.RequestException, ValueError):
+                pass
+
+        necessario = majority(len(self.peers))
+        self.log(
+            f"commit da versao {versao} confirmado em "
+            f"{acks}/{len(self.peers)} nos"
+        )
+        if acks < necessario:
+            REPLICATION_FAILURES.labels(
+                "match-service", f"match-{self.node_id}"
+            ).inc()
+        return acks >= necessario
+
+    def abort_replication(self, versao: int):
+        for peer_id, url in self.other_peers.items():
+            try:
+                requests.post(
+                    f"{url}/internal/abort",
+                    json={
+                        "leader_id": self.node_id,
+                        "term": self.state.term,
+                        "version": versao,
+                    },
+                    headers=self._headers(),
+                    timeout=REQUEST_TIMEOUT,
+                )
+            except requests.RequestException:
+                pass
+
+    def receive_prepare(
+        self, termo: int, versao: int, partidas: dict, leader_id: int
+    ):
+        if not termo_aceito(self.state.term, termo):
+            return {"prepared": False, "reason": "termo antigo"}
+
         if self.state.replication_paused:
-            return False
+            return {"prepared": False, "reason": "replicacao pausada"}
+
+        if termo > self.state.term:
+            self.state.term = termo
+            self.pending = None
+            self.salvar_estado()
+
+        if should_apply(self.state.version, versao):
+            self.pending = {
+                "term": termo,
+                "version": versao,
+                "matches": partidas,
+                "leader_id": leader_id,
+            }
+            return {"prepared": True, "version": self.state.version}
+
+        return {
+            "prepared": True,
+            "version": self.state.version,
+            "already_applied": True,
+        }
+
+    def receive_commit(self, termo: int, versao: int):
+        if not termo_aceito(self.state.term, termo):
+            return {"committed": False, "reason": "termo antigo"}
+
+        if self.state.replication_paused:
+            return {"committed": False, "reason": "replicacao pausada"}
+
+        if not should_apply(self.state.version, versao):
+            return {
+                "committed": True,
+                "version": self.state.version,
+                "already_applied": True,
+            }
+
+        if (
+            self.pending is None
+            or self.pending["term"] != termo
+            or self.pending["version"] != versao
+        ):
+            return {"committed": False, "reason": "sem preparo"}
+
         with self.state.lock:
-            aplicado = self.state.apply(version, matches)
+            aplicado = self.state.apply(versao, self.pending["matches"])
+            if aplicado:
+                self.salvar_estado()
+
+        self.pending = None
+
         if aplicado:
-            self.log(f"recebi estado na versao {version}")
-        return aplicado
+            self.log(
+                f"estado confirmado na versao {versao} (termo {termo})"
+            )
+        return {"committed": aplicado, "version": self.state.version}
+
+    def receive_abort(self, termo: int, versao: int):
+        if (
+            self.pending is not None
+            and self.pending["term"] == termo
+            and self.pending["version"] == versao
+        ):
+            self.pending = None
+        return {"aborted": True}
