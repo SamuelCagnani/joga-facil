@@ -1,3 +1,11 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.venv/
+.ruff_cache/
+.env
+secrets/
+data/
+certbot/
+
+frontend/nginx-ssl.conf
