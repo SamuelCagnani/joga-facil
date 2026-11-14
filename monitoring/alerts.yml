@@ -1,0 +1,60 @@
+groups:
+  - name: jogafacil
+    rules:
+      - alert: ServicoForaDoAr
+        expr: up == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Servico fora do ar"
+          description: "O alvo {{ $labels.instance }} esta indisponivel."
+
+      - alert: SemLider
+        expr: max(jogafacil_is_leader) == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Cluster sem lider"
+          description: "Nenhuma replica do match-service esta como lider."
+
+      - alert: ReplicacaoAtrasada
+        expr: max(jogafacil_state_version) - min(jogafacil_state_version) > 2
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Replicacao atrasada"
+          description: "Ha diferenca de versao entre as replicas."
+
+      - alert: TaxaDeErroAlta
+        expr: >-
+          sum(rate(jogafacil_http_requests_total{status=~"5.."}[2m]))
+          /
+          clamp_min(sum(rate(jogafacil_http_requests_total[2m])), 0.001)
+          > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Taxa de erro 5xx alta"
+          description: "Mais de 5% das requisicoes retornam erro 5xx."
+
+      - alert: CircuitoAberto
+        expr: max(jogafacil_circuit_breaker_state) >= 2
+        for: 10s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Circuit breaker aberto"
+          description: "O circuit breaker para o court-service esta aberto."
+
+      - alert: ConflitosDeReserva
+        expr: increase(jogafacil_reservation_conflicts_total[5m]) > 5
+        for: 1m
+        labels:
+          severity: info
+        annotations:
+          summary: "Muitos conflitos de reserva"
+          description: "Mais de 5 conflitos de reserva em 5 minutos."
