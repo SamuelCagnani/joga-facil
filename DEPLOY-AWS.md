@@ -1,257 +1,233 @@
-# Deploy na AWS EC2 — Entrega 3
+# Deploy na AWS EC2 — Entrega 4
 
-Guia do deploy do JogaFácil em uma instância Amazon EC2. Na Entrega 3 o sistema passa a ter
-**cinco containers**: `court-service`, `match-1`, `match-2`, `match-3` e `frontend` (nginx).
+Guia do deploy do JogaFácil em uma instância Amazon EC2 com Docker Compose, TLS e
+monitoramento.
 
-## Dados da instância (preenchidos no deploy)
+## Dados da instância
 
-| Item             | Valor                                            |
-| ---------------- | ------------------------------------------------ |
-| Instance ID      | `i-04e80b438a1ba9efa`                            |
-| Nome (tag)       | `jogafacil`                                      |
-| Tipo             | `t3.micro` (recomendado `t3.small` para 5 containers) |
-| Região           | `us-east-1` (AZ `us-east-1a`)                    |
-| AMI              | Ubuntu 24.04 (`ami-0045d7fc2ad003464`)           |
-| IP público       | `18.235.0.42`                                    |
-| Key pair         | `jogafacil` (chave local `~/.ssh/jogafacil.pem`) |
-| Security Group   | `sg-0f7890dcdf1f9388b` (`jogafacil-sg`)          |
-| Subnet / VPC     | `subnet-0588f6223891b02e0` / `vpc-019c88cfbb8223edd` |
-| Conta AWS        | `473009223019`                                   |
+| Item | Valor |
+| ---- | ----- |
+| Instance ID | `i-04e80b438a1ba9efa` |
+| Tipo | `t3.small` |
+| Região | `us-east-1` (AZ `us-east-1a`) |
+| Elastic IP | `35.170.97.213` |
+| Security Group | `sg-0f7890dcdf1f9388b` (`jogafacil-sg`) |
+| Subnet / VPC | `subnet-0588f6223891b02e0` / `vpc-019c88cfbb8223edd` |
+| Conta AWS | `473009223019` |
 
-> Atenção: o IP público pode mudar se a instância for parada e iniciada de novo.
-> Consulte sempre o IP atual com o comando em "Consultar IP atual".
->
-> Memória: com cinco containers, a `t3.micro` (1 GB) pode ficar apertada. Se possível,
-> use `t3.small` (2 GB) ou confira o consumo com `docker stats`.
+> O Elastic IP mantém o endereço público mesmo depois de parar e iniciar a instância.
+> Sem ele, o DuckDNS e o certificado TLS quebram quando o IP muda.
 
-## URLs de acesso
+## URLs
 
 | Serviço | URL |
 | ------- | --- |
-| Frontend | http://18.235.0.42 |
-| court-service | http://18.235.0.42:8001 |
-| court-service Swagger | http://18.235.0.42:8001/docs |
-| match-1 | http://18.235.0.42:8002 |
-| match-2 | http://18.235.0.42:8003 |
-| match-3 | http://18.235.0.42:8004 |
-| Swagger match-1 | http://18.235.0.42:8002/docs |
-| Swagger match-2 | http://18.235.0.42:8003/docs |
-| Swagger match-3 | http://18.235.0.42:8004/docs |
-| Status das réplicas | http://18.235.0.42/replica1/cluster/status |
-| Nomeação | http://18.235.0.42/naming |
-| SSH | `ssh -i ~/.ssh/jogafacil.pem ubuntu@18.235.0.42` |
+| Frontend | `https://SEU_DOMINIO` (DuckDNS) |
+| Frontend HTTP | `http://SEU_DOMINIO` (redireciona para HTTPS) |
+| SSH | `ssh -i ~/.ssh/jogafacil.pem ubuntu@35.170.97.213` |
+| Prometheus | `http://localhost:9090` via túnel SSH |
+| Grafana | `http://localhost:3000` via túnel SSH |
 
-As rotas `/replica1/`, `/replica2/` e `/replica3/` passam pelo nginx na porta 80. Assim, não é
-obrigatório abrir as portas 8003 e 8004 no Security Group para a demonstração.
-
-## Passos já executados (deploy)
-
-1. **Instância criada** via AWS CLI na default VPC `us-east-1`, com `user-data` que
-   instala Docker, Docker Compose e git:
-
-   ```bash
-   aws ec2 run-instances \
-     --region us-east-1 \
-     --image-id ami-0045d7fc2ad003464 \
-     --instance-type t3.micro \
-     --key-name jogafacil \
-     --security-group-ids sg-0f7890dcdf1f9388b \
-     --subnet-id subnet-0588f6223891b02e0 \
-     --associate-public-ip-address \
-     --user-data file:///tmp/jogafacil-userdata.sh \
-     --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=jogafacil}]'
-   ```
-
-2. **Código enviado** por `git clone` do repositório público do GitHub na instância:
-
-   ```bash
-   ssh -i ~/.ssh/jogafacil.pem ubuntu@18.235.0.42
-   git clone https://github.com/SamuelCagnani/joga-facil.git /home/ubuntu/jogafacil
-   ```
-
-3. **Containers subidos** com Docker Compose:
-
-   ```bash
-   cd /home/ubuntu/jogafacil
-   sudo docker compose up -d --build
-   ```
-
-4. **Verificação** feita de fora (da máquina local, via IP público):
-
-   ```bash
-   # frontend
-   curl -I http://18.235.0.42
-
-   # status das três réplicas (líder e versão)
-   curl http://18.235.0.42/replica1/cluster/status
-   curl http://18.235.0.42/replica2/cluster/status
-   curl http://18.235.0.42/replica3/cluster/status
-
-   # nomeação
-   curl http://18.235.0.42/naming
-
-   # criar partida (use um id de quadra retornado por /courts)
-   curl -X POST http://18.235.0.42/matches -H 'Content-Type: application/json' \
-     -d '{"court_id":"<id>","title":"Pelada Quinta","date":"2026-11-10","start_time":"20:00","end_time":"21:30"}'
-
-   # concorrência: 5 POSTs no mesmo horário (esperado 1x201 e 4x409)
-   for i in 1 2 3 4 5; do
-     curl -s -o /tmp/resp_$i -w "POST $i: HTTP %{http_code}\n" \
-       -X POST http://18.235.0.42/matches -H 'Content-Type: application/json' \
-       -d '{"court_id":"<id>","title":"Concorrente","date":"2026-11-13","start_time":"20:00","end_time":"21:30"}' &
-   done
-   wait
-   ```
-
-5. **Eleição** (na instância ou via SSH):
-
-   ```bash
-   cd /home/ubuntu/jogafacil
-   sudo docker compose stop match-3
-   sleep 5
-   curl http://18.235.0.42/replica1/cluster/status   # novo líder deve ser match-2
-   sudo docker compose start match-3
-   sleep 7
-   curl http://18.235.0.42/replica3/cluster/status   # match-3 volta e sincroniza
-   ```
-
-## Comandos úteis (dentro da instância)
+Túnel para acessar o monitoramento com segurança:
 
 ```bash
-cd /home/ubuntu/jogafacil
-
-sudo docker compose ps                 # ver os 5 containers
-sudo docker compose logs -f            # acompanhar logs (eleição, réplica, heartbeat)
-sudo docker compose restart            # reiniciar
-sudo docker compose down               # derrubar os containers
-sudo docker compose up -d --build      # atualizar e subir de novo
+ssh -i ~/.ssh/jogafacil.pem -L 9090:localhost:9090 -L 3000:localhost:3000 \
+  ubuntu@35.170.97.213
 ```
 
-Atualizar o código a partir do GitHub:
+## Pré-requisitos
+
+1. Elastic IP associado à instância.
+2. Subdomínio DuckDNS apontando para o Elastic IP.
+3. Security Group com 80/443 públicos, 22 restrito e portas internas fechadas.
+4. Docker e Docker Compose instalados (já configurados na instância).
+
+## Security Group
+
+Estado esperado:
+
+- `80` e `443` para `0.0.0.0/0`;
+- `22` apenas para o IP do desenvolvedor;
+- `8001` a `8005` **não** devem estar públicos.
+
+Conferir:
 
 ```bash
-cd /home/ubuntu/jogafacil
-git pull
-sudo docker compose up -d --build
+aws ec2 describe-security-groups --region us-east-1 \
+  --group-ids sg-0f7890dcdf1f9388b \
+  --query 'SecurityGroups[0].IpPermissions[].{Proto:IpProtocol,From:FromPort,To:ToPort,Ranges:IpRanges[].CidrIp}' \
+  --output json
 ```
 
-## Consultar IP atual
-
-```bash
-aws ec2 describe-instances --region us-east-1 \
-  --instance-ids i-04e80b438a1ba9efa \
-  --query 'Reservations[0].Instances[0].{State:State.Name,IP:PublicIpAddress}' --output table
-```
-
-## Encerramento (faça após a demonstração)
-
-Os dados são apenas em memória e se perdem de qualquer forma, então o recomendado é
-**terminar** a instância para não gerar cobrança.
-
-### Opção A — Terminar (recomendado, para de cobrar)
-
-```bash
-aws ec2 terminate-instances --region us-east-1 --instance-ids i-04e80b438a1ba9efa
-```
-
-Aguarde o estado `terminated`:
-
-```bash
-aws ec2 wait instance-terminated --region us-east-1 --instance-ids i-04e80b438a1ba9efa
-```
-
-### Opção B — Parar (mantém a instância, mas o volume EBS continua com custo pequeno)
-
-```bash
-aws ec2 stop-instances --region us-east-1 --instance-ids i-04e80b438a1ba9efa
-```
-
-> Ao reiniciar (opção B), o IP público pode mudar se não houver Elastic IP. Consulte o
-> novo IP com o comando "Consultar IP atual" acima.
-
-### Não esqueça de conferir
-
-```bash
-aws ec2 describe-instances --region us-east-1 \
-  --filters Name=instance-state-name,Values=running \
-  --query 'Reservations[].Instances[].{ID:InstanceId,IP:PublicIpAddress}' --output table
-```
-
-Se não aparecer nada, não há instância rodando/cobrando.
-
-## Observações de segurança / rede
-
-- O Security Group `jogafacil-sg` libera: `22` (SSH, restrita ao IP do desenvolvedor — muda com
-  frequência, veja a seção "Se o SSH parar de funcionar" abaixo),
-  `80`, `8001`, `8002`, `8003` e `8004` (0.0.0.0/0).
-- Se quiser reduzir a exposição, mantenha apenas `80` e `8001`; o acesso às réplicas pode ser
-  feito por `/replica1/`, `/replica2/` e `/replica3/` através do nginx.
-- Os serviços rodam na mesma rede do Docker Compose; as réplicas do `match-service` se encontram
-  por `http://match-1:8002`, `http://match-2:8002` e `http://match-3:8002`.
-- O endpoint `/internal/lag` é apenas para demonstração da consistência eventual. Em um sistema
-  real ele não ficaria exposto publicamente.
-
-### Se o SSH parar de funcionar (Connection timed out)
-
-Normalmente é porque o **seu IP público mudou** e o SG só libera o IP antigo. Confirme:
-
-```bash
-curl -s https://api.ipify.org; echo
-aws ec2 describe-security-groups --region us-east-1 --group-ids sg-0f7890dcdf1f9388b \
-  --query 'SecurityGroups[0].IpPermissions[?FromPort==`22`].IpRanges[].CidrIp' --output json
-```
-
-Se o IP não estiver na lista, libere o IP atual e, em seguida, remova a regra antiga:
+Se o SSH parar de funcionar, o IP do desenvolvedor provavelmente mudou. Libere o IP atual:
 
 ```bash
 NOVO_IP=$(curl -s https://api.ipify.org)
-
 aws ec2 authorize-security-group-ingress --region us-east-1 \
   --group-id sg-0f7890dcdf1f9388b --protocol tcp --port 22 \
   --cidr "$NOVO_IP/32"
+```
 
-# opcional: remover a regra antiga (troque pelo IP que apareceu como desatualizado)
+Remova a regra antiga depois:
+
+```bash
 aws ec2 revoke-security-group-ingress --region us-east-1 \
   --group-id sg-0f7890dcdf1f9388b --protocol tcp --port 22 \
   --cidr "IP_ANTIGO/32"
 ```
 
-Teste novamente:
+## DuckDNS
+
+1. Acesse https://www.duckdns.org e crie um subdomínio.
+2. Aponte o subdomínio para `35.170.97.213`.
+3. Valide a resolução:
 
 ```bash
-ssh -i ~/.ssh/jogafacil.pem ubuntu@18.235.0.42
+dig +short SEU_DOMINIO
 ```
 
-## Deploy da Entrega 3 via scp (executado em 02/11/2026)
+O resultado deve ser `35.170.97.213`.
 
-Como as mudanças não foram commitadas no Git, o envio foi feito por `scp` de um pacote `.tar.gz`:
+## Deploy
 
 ```bash
-# na máquina local, na raiz do projeto
-tar -czf /tmp/jogafacil-entrega3.tar.gz \
-  --exclude='./.git' --exclude='./docs/*.pdf' \
-  --exclude='__pycache__' --exclude='.pytest_cache' .
-
-scp -i ~/.ssh/jogafacil.pem /tmp/jogafacil-entrega3.tar.gz \
-  ubuntu@18.235.0.42:/tmp/jogafacil-entrega3.tar.gz
-
-ssh -i ~/.ssh/jogafacil.pem ubuntu@18.235.0.42
+ssh -i ~/.ssh/jogafacil.pem ubuntu@35.170.97.213
 cd /home/ubuntu/jogafacil
-tar -xzf /tmp/jogafacil-entrega3.tar.gz
-sudo docker compose down --remove-orphans
-sudo docker compose up -d --build
-sudo docker compose ps
+git pull
+
+cp .env.example .env
+# edite .env com o domínio, email e senhas
+./scripts/gerar-segredos.sh
+
+docker compose up -d --build
+docker compose ps
 ```
 
-Validação pública:
+O primeiro start cria os usuários de demonstração no `user-service`.
+
+## TLS
+
+Com o DNS já apontando para o Elastic IP:
 
 ```bash
-curl -I http://18.235.0.42
-for n in 1 2 3; do curl -s http://18.235.0.42/replica$n/cluster/status; echo; done
-curl -s http://18.235.0.42/naming
-curl -s http://18.235.0.42:8002/health
-curl -s http://18.235.0.42:8003/health
-curl -s http://18.235.0.42:8004/health
+DOMAIN=SEU_DOMINIO EMAIL=seu-email@exemplo.com \
+  ./scripts/init-letsencrypt.sh
 ```
 
-O Security Group foi ajustado para liberar o IP atual na porta 22 e as portas `8003` e `8004`.
+Teste primeiro em staging:
+
+```bash
+STAGING=1 DOMAIN=SEU_DOMINIO EMAIL=seu-email@exemplo.com \
+  ./scripts/init-letsencrypt.sh
+```
+
+Depois da emissão real, o nginx sobe com o override de TLS:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.tls.yml ps
+curl -I https://SEU_DOMINIO
+```
+
+Renovação automática:
+
+```bash
+./scripts/renew-cert.sh
+```
+
+Cron sugerido:
+
+```cron
+0 3 * * * /home/ubuntu/jogafacil/scripts/renew-cert.sh >> /var/log/jogafacil-cert.log 2>&1
+```
+
+## Validação
+
+```bash
+# frontend e TLS
+curl -I https://SEU_DOMINIO
+curl -I http://SEU_DOMINIO
+
+# status das réplicas
+for n in 1 2 3; do
+  curl -s https://SEU_DOMINIO/replica$n/cluster/status
+  echo
+done
+
+# login
+curl -s -X POST https://SEU_DOMINIO/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"admin@jogafacil.com","password":"admin1234"}'
+
+# monitoramento local
+curl -s localhost:9090/api/v1/targets
+curl -s localhost:3000/api/health
+```
+
+Roteiro completo:
+
+```bash
+./scripts/demo-entrega4.sh
+```
+
+## Atualizar o sistema
+
+```bash
+cd /home/ubuntu/jogafacil
+git pull
+docker compose up -d --build
+```
+
+Se o TLS já estiver ativo:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d --build
+```
+
+## Comandos úteis
+
+```bash
+docker compose ps
+docker compose logs -f match-3
+docker compose logs -f user-service
+docker compose restart match-1
+docker compose stop match-3
+docker compose start match-3
+docker stats
+```
+
+## Encerramento
+
+Para parar de cobrar:
+
+```bash
+aws ec2 terminate-instances --region us-east-1 \
+  --instance-ids i-04e80b438a1ba9efa
+```
+
+Se usar apenas `stop`, o Elastic IP continua reservado e o volume EBS continua
+gerando custo pequeno.
+
+## Observações de segurança
+
+- Apenas 80/443 são públicos.
+- `/internal/*` é bloqueado no nginx e exige `X-Internal-Token`.
+- `/metrics` não é exposto pelo nginx; o Prometheus coleta pela rede interna.
+- Grafana e Prometheus ficam em `127.0.0.1` e são acessados por túnel SSH.
+- Segredos ficam em `secrets/` (ignorado pelo Git) e são montados como Docker secrets.
+- O certificado é renovado pelo `scripts/renew-cert.sh`.
+
+## Deploy da Entrega 4 (executado em 14/11/2026)
+
+- Elastic IP `35.170.97.213` associado à instância.
+- Instância redimensionada para `t3.small`.
+- Volume raiz expandido de 8 GB para 20 GB para comportar as imagens de monitoramento.
+- Código enviado por `tar` + `scp`, segredos gerados na instância e
+  `docker compose up -d --build` executado com sucesso.
+- Validação pública em `http://35.170.97.213`:
+  - login e `/users` funcionando;
+  - réplicas saudáveis e líder `match-3`;
+  - `scripts/demo-entrega4.sh` executado dentro da instância com sucesso;
+  - Prometheus com os cinco alvos `up`;
+  - Grafana operacional.
+- TLS pendente: criar o subdomínio DuckDNS apontando para `35.170.97.213` e executar
+  `DOMAIN=... EMAIL=... ./scripts/init-letsencrypt.sh`.
