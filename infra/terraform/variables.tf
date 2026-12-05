@@ -1,0 +1,77 @@
+variable "aws_region" {
+  description = "Regiao AWS"
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "project" {
+  description = "Nome do projeto"
+  type        = string
+  default     = "jogafacil"
+}
+
+variable "environment" {
+  description = "Ambiente"
+  type        = string
+  default     = "dev"
+}
+
+variable "vpc_cidr" {
+  description = "CIDR da VPC"
+  type        = string
+  default     = "10.20.0.0/16"
+}
+
+variable "public_subnet_cidrs" {
+  description = "CIDRs das subnets publicas"
+  type        = list(string)
+  default     = ["10.20.1.0/24", "10.20.2.0/24"]
+}
+
+variable "ses_emails" {
+  description = "E-mails verificados no SES (remetente e destinatarios de demo)"
+  type        = list(string)
+  default     = ["samuelcagnani@gmail.com"]
+}
+
+variable "alarm_email" {
+  description = "E-mail para receber alarmes do CloudWatch"
+  type        = string
+  default     = "samuelcagnani@gmail.com"
+}
+
+variable "image_tag" {
+  description = "Tag das imagens no ECR"
+  type        = string
+  default     = "latest"
+}
+
+variable "log_retention_days" {
+  description = "Retencao dos logs no CloudWatch"
+  type        = number
+  default     = 7
+}
+
+variable "waf_rate_limit" {
+  description = "Limite de requisicoes por IP em 5 minutos"
+  type        = number
+  default     = 2000
+}
+
+variable "api_throttling_rate_limit" {
+  description = "Rate limit do stage do API Gateway"
+  type        = number
+  default     = 100
+}
+
+variable "api_throttling_burst_limit" {
+  description = "Burst limit do stage do API Gateway"
+  type        = number
+  default     = 200
+}
+
+variable "match_desired_count" {
+  description = "Tarefas por replica do match-service (1 em cada uma das 3 replicas = 3 no total)"
+  type        = number
+  default     = 1
+}

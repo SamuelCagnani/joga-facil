@@ -1,0 +1,12 @@
+aws_region = "us-east-1"
+project    = "jogafacil"
+environment = "dev"
+
+# Verificado no SES (sandbox exige verificacao do remetente e destinatarios)
+ses_emails = [
+  "samuelcagnani@gmail.com",
+]
+
+alarm_email = "samuelcagnani@gmail.com"
+
+image_tag = "latest"
