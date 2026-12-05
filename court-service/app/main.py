@@ -1,68 +1,56 @@
-import os
-import threading
-from uuid import uuid4
+from contextlib import asynccontextmanager
+from datetime import datetime
 
+from app import persistence
 from app.observability import (
     MetricsMiddleware,
     configurar_logs,
     resposta_metricas,
 )
-from app.persistence import carregar_quadras, salvar_quadras
 from app.security import TokenInvalido, carregar_segredo, validar_token
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
-STATE_FILE = os.getenv("STATE_FILE", "")
 JWT_SECRET = carregar_segredo()
+
+DIAS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 logger = configurar_logs("court-service", "court-service")
 
-app = FastAPI(title="JogaFacil - Court Service")
-app.add_middleware(
-    MetricsMiddleware,
-    service="court-service",
-    node="court-service",
-)
 
-courts = {}
-_lock = threading.Lock()
+class EstablishmentIn(BaseModel):
+    name: str
+    address: str
+    description: str = ""
 
 
-def _normalize(texto: str) -> str:
-    return texto.strip().lower()
-
-
-def _salvar_quadras():
-    if STATE_FILE:
-        salvar_quadras(STATE_FILE, courts)
-
-
-def _carregar_ou_semear():
-    global courts
-
-    if STATE_FILE and os.path.exists(STATE_FILE):
-        courts = carregar_quadras(STATE_FILE)
-        return
-
-    courts = {}
-    for nome, endereco, preco in [
-        ("Arena Central", "Rua A, 100", 120.0),
-        ("Society do Ze", "Av. B, 200", 90.0),
-    ]:
-        cid = f"court_{uuid4().hex[:8]}"
-        courts[cid] = {
-            "id": cid,
-            "name": nome,
-            "address": endereco,
-            "price_per_hour": preco,
-        }
-    _salvar_quadras()
+class EstablishmentPatch(BaseModel):
+    name: str | None = None
+    address: str | None = None
+    description: str | None = None
 
 
 class CourtIn(BaseModel):
+    establishment_id: str
     name: str
-    address: str
+    sport: str = "society"
     price_per_hour: float
+
+
+class CourtPatch(BaseModel):
+    name: str | None = None
+    sport: str | None = None
+    price_per_hour: float | None = None
+
+
+class DaySchedule(BaseModel):
+    open: str
+    close: str
+    slot_minutes: int
+
+
+class ScheduleIn(BaseModel):
+    weekly: dict[str, DaySchedule | None]
 
 
 def usuario_atual(authorization: str = Header(None)):
@@ -97,12 +85,114 @@ def exigir_papeis(*papeis):
     return dependencia
 
 
+def _exigir_dono(usuario, owner_id):
+    if usuario.get("role") != "ADMIN" and usuario.get("sub") != owner_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Permissao insuficiente",
+        )
+
+
+def _estabelecimento_publico(estabelecimento):
+    quadras = persistence.listar_quadras(
+        establishment_id=estabelecimento["id"]
+    )
+    return {**estabelecimento, "courts_count": len(quadras)}
+
+
+def _minutos(horario):
+    try:
+        horas, minutos = [int(parte) for parte in horario.split(":")]
+    except (AttributeError, ValueError):
+        raise HTTPException(
+            status_code=400,
+            detail="Horario invalido (use HH:MM)",
+        )
+
+    if not (0 <= horas <= 23 and 0 <= minutos <= 59):
+        raise HTTPException(
+            status_code=400,
+            detail="Horario invalido (use HH:MM)",
+        )
+    return horas * 60 + minutos
+
+
+def _formatar(minutos):
+    return f"{minutos // 60:02d}:{minutos % 60:02d}"
+
+
+def _semear():
+    if persistence.listar_estabelecimentos():
+        return
+
+    arenas = [
+        (
+            "Arena Central",
+            "Rua A, 100",
+            "Quadras de society no centro",
+            [
+                ("Quadra 1", "society", 120.0),
+                ("Quadra 2", "society", 120.0),
+            ],
+        ),
+        (
+            "Society do Zé",
+            "Av. B, 200",
+            "Society para os amigos",
+            [("Quadra 1", "society", 90.0)],
+        ),
+    ]
+
+    for nome, endereco, descricao, quadras in arenas:
+        estabelecimento = persistence.criar_estabelecimento(
+            "user_owner",
+            nome,
+            endereco,
+            descricao,
+        )
+        for nome_quadra, esporte, preco in quadras:
+            quadra = persistence.criar_quadra(
+                estabelecimento,
+                nome_quadra,
+                esporte,
+                preco,
+            )
+            persistence.salvar_grade(
+                quadra["id"],
+                {
+                    dia: {
+                        "open": "08:00",
+                        "close": "23:00",
+                        "slot_minutes": 60,
+                    }
+                    for dia in DIAS
+                },
+            )
+
+
+@asynccontextmanager
+async def lifespan(app):
+    _semear()
+    yield
+
+
+app = FastAPI(title="JogaFacil - Court Service", lifespan=lifespan)
+app.add_middleware(
+    MetricsMiddleware,
+    service="court-service",
+    node="court-service",
+)
+
+
 @app.get("/health")
 def health():
     return {
         "status": "ok",
         "service": "court-service",
-        "courts_count": len(courts),
+        "establishments_count": len(
+            persistence.listar_estabelecimentos()
+        ),
+        "courts_count": len(persistence.listar_quadras()),
     }
 
 
@@ -111,31 +201,162 @@ def metrics():
     return resposta_metricas()
 
 
+@app.post("/establishments", status_code=201)
+def create_establishment(
+    body: EstablishmentIn,
+    usuario=Depends(exigir_papeis("OWNER", "ADMIN")),
+):
+    estabelecimento = persistence.criar_estabelecimento(
+        usuario["sub"],
+        body.name,
+        body.address,
+        body.description,
+    )
+    return _estabelecimento_publico(estabelecimento)
+
+
+@app.get("/establishments")
+def list_establishments():
+    return [
+        _estabelecimento_publico(item)
+        for item in persistence.listar_estabelecimentos()
+    ]
+
+
+@app.get("/establishments/mine")
+def my_establishments(usuario=Depends(exigir_papeis("OWNER", "ADMIN"))):
+    if usuario.get("role") == "ADMIN":
+        itens = persistence.listar_estabelecimentos()
+    else:
+        itens = persistence.listar_estabelecimentos_do_dono(usuario["sub"])
+    return [_estabelecimento_publico(item) for item in itens]
+
+
+@app.get("/establishments/{establishment_id}")
+def get_establishment(establishment_id: str):
+    estabelecimento = persistence.buscar_estabelecimento(establishment_id)
+    if estabelecimento is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Estabelecimento nao encontrado",
+        )
+    return _estabelecimento_publico(estabelecimento)
+
+
+@app.patch("/establishments/{establishment_id}")
+def update_establishment(
+    establishment_id: str,
+    body: EstablishmentPatch,
+    usuario=Depends(exigir_papeis("OWNER", "ADMIN")),
+):
+    atual = persistence.buscar_estabelecimento(establishment_id)
+    if atual is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Estabelecimento nao encontrado",
+        )
+    _exigir_dono(usuario, atual["owner_id"])
+
+    dados = body.model_dump(exclude_none=True)
+    atualizado = persistence.atualizar_estabelecimento(
+        establishment_id,
+        dados,
+    )
+
+    mudancas = {}
+    if "name" in dados:
+        mudancas["establishment_name"] = atualizado["name"]
+    if "address" in dados:
+        mudancas["address"] = atualizado["address"]
+    if mudancas:
+        for quadra in persistence.listar_quadras(
+            establishment_id=establishment_id
+        ):
+            persistence.atualizar_quadra(quadra["id"], mudancas)
+
+    return _estabelecimento_publico(atualizado)
+
+
+@app.delete("/establishments/{establishment_id}", status_code=204)
+def delete_establishment(
+    establishment_id: str,
+    usuario=Depends(exigir_papeis("OWNER", "ADMIN")),
+):
+    atual = persistence.buscar_estabelecimento(establishment_id)
+    if atual is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Estabelecimento nao encontrado",
+        )
+    _exigir_dono(usuario, atual["owner_id"])
+
+    for quadra in persistence.listar_quadras(
+        establishment_id=establishment_id
+    ):
+        persistence.remover_grade(quadra["id"])
+        persistence.remover_quadra(quadra["id"])
+    persistence.remover_estabelecimento(establishment_id)
+
+
 @app.post("/courts", status_code=201)
 def create_court(
     body: CourtIn,
     usuario=Depends(exigir_papeis("OWNER", "ADMIN")),
 ):
-    with _lock:
-        for quadra in courts.values():
-            if (
-                _normalize(quadra["name"]) == _normalize(body.name)
-                and _normalize(quadra["address"]) == _normalize(body.address)
-            ):
-                raise HTTPException(
-                    status_code=409,
-                    detail="Ja existe uma quadra com esse nome e endereco",
-                )
+    estabelecimento = persistence.buscar_estabelecimento(
+        body.establishment_id
+    )
+    if estabelecimento is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Estabelecimento nao encontrado",
+        )
+    _exigir_dono(usuario, estabelecimento["owner_id"])
 
-        court_id = f"court_{uuid4().hex[:8]}"
-        courts[court_id] = {
-            "id": court_id,
-            "name": body.name,
-            "address": body.address,
-            "price_per_hour": body.price_per_hour,
-        }
-        _salvar_quadras()
-        return courts[court_id]
+    return persistence.criar_quadra(
+        estabelecimento,
+        body.name,
+        body.sport,
+        body.price_per_hour,
+    )
+
+
+@app.get("/courts")
+def list_courts(
+    establishment_id: str | None = None,
+    sport: str | None = None,
+):
+    return persistence.listar_quadras(establishment_id, sport)
+
+
+@app.get("/courts/{court_id}")
+def get_court(court_id: str):
+    quadra = persistence.buscar_quadra(court_id)
+    if quadra is None:
+        raise HTTPException(status_code=404, detail="Quadra nao encontrada")
+    return quadra
+
+
+@app.patch("/courts/{court_id}")
+def update_court(
+    court_id: str,
+    body: CourtPatch,
+    usuario=Depends(exigir_papeis("OWNER", "ADMIN")),
+):
+    quadra = persistence.buscar_quadra(court_id)
+    if quadra is None:
+        raise HTTPException(status_code=404, detail="Quadra nao encontrada")
+
+    estabelecimento = persistence.buscar_estabelecimento(
+        quadra["establishment_id"]
+    )
+    _exigir_dono(usuario, estabelecimento["owner_id"])
+
+    dados = body.model_dump(exclude_none=True)
+    if "sport" in dados:
+        dados["sport"] = dados["sport"].strip().lower()
+
+    return persistence.atualizar_quadra(court_id, dados)
 
 
 @app.delete("/courts/{court_id}", status_code=204)
@@ -143,23 +364,115 @@ def delete_court(
     court_id: str,
     usuario=Depends(exigir_papeis("OWNER", "ADMIN")),
 ):
-    with _lock:
-        if court_id not in courts:
-            raise HTTPException(status_code=404, detail="Quadra nao encontrada")
-        del courts[court_id]
-        _salvar_quadras()
-
-
-@app.get("/courts")
-def list_courts():
-    return list(courts.values())
-
-
-@app.get("/courts/{court_id}")
-def get_court(court_id: str):
-    if court_id not in courts:
+    quadra = persistence.buscar_quadra(court_id)
+    if quadra is None:
         raise HTTPException(status_code=404, detail="Quadra nao encontrada")
-    return courts[court_id]
+
+    estabelecimento = persistence.buscar_estabelecimento(
+        quadra["establishment_id"]
+    )
+    _exigir_dono(usuario, estabelecimento["owner_id"])
+
+    persistence.remover_grade(court_id)
+    persistence.remover_quadra(court_id)
 
 
-_carregar_ou_semear()
+@app.get("/courts/{court_id}/schedule")
+def get_schedule(court_id: str):
+    quadra = persistence.buscar_quadra(court_id)
+    if quadra is None:
+        raise HTTPException(status_code=404, detail="Quadra nao encontrada")
+
+    grade = persistence.buscar_grade(court_id)
+    if grade is None:
+        return {"court_id": court_id, "weekly": {dia: None for dia in DIAS}}
+    return grade
+
+
+@app.put("/courts/{court_id}/schedule")
+def put_schedule(
+    court_id: str,
+    body: ScheduleIn,
+    usuario=Depends(exigir_papeis("OWNER", "ADMIN")),
+):
+    quadra = persistence.buscar_quadra(court_id)
+    if quadra is None:
+        raise HTTPException(status_code=404, detail="Quadra nao encontrada")
+
+    estabelecimento = persistence.buscar_estabelecimento(
+        quadra["establishment_id"]
+    )
+    _exigir_dono(usuario, estabelecimento["owner_id"])
+
+    weekly = {}
+    for dia, config in body.weekly.items():
+        if dia not in DIAS:
+            raise HTTPException(status_code=400, detail="Dia invalido")
+        if config is None:
+            weekly[dia] = None
+            continue
+
+        inicio = _minutos(config.open)
+        fim = _minutos(config.close)
+        if fim <= inicio:
+            raise HTTPException(
+                status_code=400,
+                detail="Horario final deve ser maior que o inicial",
+            )
+        if config.slot_minutes <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Duracao do slot invalida",
+            )
+
+        weekly[dia] = {
+            "open": config.open,
+            "close": config.close,
+            "slot_minutes": config.slot_minutes,
+        }
+
+    return persistence.salvar_grade(court_id, weekly)
+
+
+@app.get("/courts/{court_id}/availability")
+def get_availability(court_id: str, date: str):
+    quadra = persistence.buscar_quadra(court_id)
+    if quadra is None:
+        raise HTTPException(status_code=404, detail="Quadra nao encontrada")
+
+    try:
+        dia = datetime.strptime(date, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail="Data invalida (use YYYY-MM-DD)",
+        )
+
+    grade = persistence.buscar_grade(court_id)
+    if grade is None:
+        return {"court_id": court_id, "date": date, "slots": []}
+
+    config = grade["weekly"].get(DIAS[dia.weekday()])
+    if config is None:
+        return {"court_id": court_id, "date": date, "slots": []}
+
+    inicio = _minutos(config["open"])
+    fim = _minutos(config["close"])
+    passo = int(config["slot_minutes"])
+
+    slots = []
+    while inicio + passo <= fim:
+        start = _formatar(inicio)
+        end = _formatar(inicio + passo)
+        ocupado = persistence.buscar_slot(court_id, date, start)
+        slots.append(
+            {
+                "start": start,
+                "end": end,
+                "available": ocupado is None,
+                "match_id": ocupado.get("match_id") if ocupado else None,
+            }
+        )
+        inicio += passo
+
+    return {"court_id": court_id, "date": date, "slots": slots}

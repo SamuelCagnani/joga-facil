@@ -1,0 +1,163 @@
+import json
+from unittest.mock import MagicMock
+
+import pytest
+from app.worker import consumir_lote, processar_evento
+
+
+def _evento(tipo="MATCH_CREATED", **alteracoes):
+    dados = {
+        "match_id": "match_1",
+        "title": "Pelada Teste",
+        "date": "2030-01-01",
+        "start_time": "20:00",
+        "end_time": "21:30",
+        "court_name": "Arena Central",
+        "organizer_email": "ana@teste.com",
+        "player_email": "bia@teste.com",
+    }
+    dados.update(alteracoes)
+    return {
+        "event_id": "event_1",
+        "type": tipo,
+        "timestamp": "2030-01-01T10:00:00+00:00",
+        "logical_clock": 1,
+        "service": "match-service",
+        "data": dados,
+    }
+
+
+def test_processar_evento_envia_email_para_organizador_e_jogador(
+    monkeypatch,
+):
+    monkeypatch.setenv("SES_SENDER", "no-reply@jogafacil.com")
+    ses = MagicMock()
+
+    enviados = processar_evento(
+        json.dumps(_evento("PLAYER_JOINED")),
+        ses=ses,
+    )
+
+    assert enviados == 2
+    assert ses.send_email.call_count == 2
+
+    destinos = {
+        chamada.kwargs["Destination"]["ToAddresses"][0]
+        for chamada in ses.send_email.call_args_list
+    }
+    assert destinos == {"ana@teste.com", "bia@teste.com"}
+
+    for chamada in ses.send_email.call_args_list:
+        assert chamada.kwargs["Source"] == "no-reply@jogafacil.com"
+        corpo = chamada.kwargs["Message"]["Body"]["Text"]["Data"]
+        assert "Pelada Teste" in corpo
+        assert "Arena Central" in corpo
+
+
+def test_processar_evento_nao_duplica_email(monkeypatch):
+    monkeypatch.setenv("SES_SENDER", "no-reply@jogafacil.com")
+    ses = MagicMock()
+
+    enviados = processar_evento(
+        json.dumps(
+            _evento(
+                "MATCH_CREATED",
+                player_email="ana@teste.com",
+            )
+        ),
+        ses=ses,
+    )
+
+    assert enviados == 1
+    assert ses.send_email.call_count == 1
+
+
+def test_processar_evento_com_falha_parcial_envia_os_validos(monkeypatch):
+    monkeypatch.setenv("SES_SENDER", "no-reply@jogafacil.com")
+    ses = MagicMock()
+
+    def enviar(**kwargs):
+        if kwargs["Destination"]["ToAddresses"][0] == "bia@teste.com":
+            raise RuntimeError("destinatario nao verificado")
+
+    ses.send_email.side_effect = enviar
+
+    enviados = processar_evento(
+        json.dumps(_evento("PLAYER_JOINED")),
+        ses=ses,
+    )
+
+    assert enviados == 1
+
+
+def test_processar_evento_sem_emails_nao_envia(monkeypatch):
+    monkeypatch.setenv("SES_SENDER", "no-reply@jogafacil.com")
+    ses = MagicMock()
+
+    enviados = processar_evento(
+        json.dumps(
+            _evento(
+                "MATCH_CANCELLED",
+                organizer_email=None,
+                player_email=None,
+            )
+        ),
+        ses=ses,
+    )
+
+    assert enviados == 0
+    ses.send_email.assert_not_called()
+
+
+def test_processar_evento_invalido_levanta_erro():
+    with pytest.raises(ValueError):
+        processar_evento("nao e json")
+
+
+def test_consumir_lote_deleta_mensagem_processada():
+    sqs = MagicMock()
+    sqs.receive_message.return_value = {
+        "Messages": [
+            {
+                "Body": json.dumps(_evento()),
+                "ReceiptHandle": "recibo-1",
+            }
+        ]
+    }
+    ses = MagicMock()
+
+    processados = consumir_lote(sqs, "http://fila", ses=ses)
+
+    assert processados == 2
+    sqs.delete_message.assert_called_once_with(
+        QueueUrl="http://fila",
+        ReceiptHandle="recibo-1",
+    )
+
+
+def test_consumir_lote_mantem_mensagem_com_erro():
+    sqs = MagicMock()
+    sqs.receive_message.return_value = {
+        "Messages": [
+            {
+                "Body": json.dumps(_evento()),
+                "ReceiptHandle": "recibo-1",
+            }
+        ]
+    }
+    ses = MagicMock()
+    ses.send_email.side_effect = RuntimeError("ses indisponivel")
+
+    processados = consumir_lote(sqs, "http://fila", ses=ses)
+
+    assert processados == 0
+    sqs.delete_message.assert_not_called()
+
+
+def test_consumir_lote_sem_mensagens_nao_deleta():
+    sqs = MagicMock()
+    sqs.receive_message.return_value = {}
+    ses = MagicMock()
+
+    assert consumir_lote(sqs, "http://fila", ses=ses) == 0
+    sqs.delete_message.assert_not_called()

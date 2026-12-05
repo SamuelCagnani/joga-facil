@@ -1,0 +1,4 @@
+pytest
+httpx2
+ruff
+moto[dynamodb,sns,sqs,ses]
