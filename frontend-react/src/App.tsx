@@ -1,0 +1,78 @@
+import { useEffect } from 'react';
+import {
+  BrowserRouter,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router-dom';
+import { Layout } from './components/Layout';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { HomePage } from './pages/HomePage';
+import { LoginPage } from './pages/LoginPage';
+import { RegisterPage } from './pages/RegisterPage';
+import { CourtsPage } from './pages/CourtsPage';
+import { CourtDetailPage } from './pages/CourtDetailPage';
+import { MatchesPage } from './pages/MatchesPage';
+import { MatchDetailPage } from './pages/MatchDetailPage';
+import { MyMatchesPage } from './pages/MyMatchesPage';
+import { OwnerDashboardPage } from './pages/OwnerDashboardPage';
+import { AdminPage } from './pages/AdminPage';
+import { NotFoundPage } from './pages/NotFoundPage';
+
+function ScrollToTop() {
+  const { pathname, search } = useLocation();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname, search]);
+
+  return null;
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <ScrollToTop />
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<HomePage />} />
+          <Route path="login" element={<LoginPage />} />
+          <Route path="cadastro" element={<RegisterPage role="PLAYER" />} />
+          <Route
+            path="cadastro-dono"
+            element={<RegisterPage role="OWNER" />}
+          />
+          <Route path="quadras" element={<CourtsPage />} />
+          <Route path="quadras/:id" element={<CourtDetailPage />} />
+          <Route path="partidas" element={<MatchesPage />} />
+          <Route path="partidas/:id" element={<MatchDetailPage />} />
+          <Route
+            path="minhas-partidas"
+            element={
+              <ProtectedRoute>
+                <MyMatchesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="painel"
+            element={
+              <ProtectedRoute roles={['OWNER', 'ADMIN']}>
+                <OwnerDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="admin"
+            element={
+              <ProtectedRoute roles={['ADMIN']}>
+                <AdminPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  );
+}

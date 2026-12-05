@@ -1,0 +1,185 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply min-h-screen bg-night-950 font-sans text-slate-100 antialiased;
+    background-image:
+      radial-gradient(900px circle at 12% -8%, rgba(16, 185, 129, 0.16), transparent 55%),
+      radial-gradient(700px circle at 88% 4%, rgba(20, 184, 166, 0.1), transparent 48%),
+      linear-gradient(180deg, #03110e 0%, #041713 48%, #02100d 100%);
+    background-attachment: fixed;
+  }
+
+  #root {
+    @apply min-h-screen;
+  }
+
+  ::selection {
+    background-color: rgba(52, 211, 153, 0.3);
+    color: #f8fafc;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #03110e;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    border: 2px solid #03110e;
+    background: #134e4a;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #115e59;
+  }
+
+  input[type='date']::-webkit-calendar-picker-indicator,
+  input[type='time']::-webkit-calendar-picker-indicator {
+    filter: invert(0.75);
+    cursor: pointer;
+  }
+
+  input[type='date'],
+  input[type='time'] {
+    color-scheme: dark;
+  }
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+
+  .card {
+    @apply rounded-2xl border border-emerald-400/10 bg-night-900/70 shadow-xl shadow-black/20 backdrop-blur-sm;
+  }
+
+  .card-hover {
+    @apply transition duration-300 hover:-translate-y-1 hover:border-emerald-400/30 hover:shadow-glow;
+  }
+
+  .panel {
+    @apply rounded-2xl border border-white/5 bg-white/[0.03];
+  }
+
+  .input-base {
+    @apply w-full rounded-xl border border-white/10 bg-night-950/70 px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 transition focus:border-emerald-400/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/20 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .label-base {
+    @apply mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-400;
+  }
+
+  .bg-grid {
+    background-image:
+      linear-gradient(rgba(16, 185, 129, 0.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(16, 185, 129, 0.055) 1px, transparent 1px);
+    background-size: 46px 46px;
+    mask-image: radial-gradient(ellipse at center, black 25%, transparent 75%);
+  }
+
+  .hide-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .text-gradient {
+    @apply bg-gradient-to-r from-emerald-200 via-emerald-300 to-teal-300 bg-clip-text text-transparent;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.toast-enter {
+  animation: toast-in 180ms ease-out both;
+}
+
+.animate-fade-up {
+  animation: fade-up 520ms ease-out both;
+}
+
+.fade-in {
+  animation: fade-in 180ms ease-out both;
+}
+
+.modal-enter {
+  animation: modal-in 200ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .toast-enter,
+  .animate-fade-up,
+  .fade-in,
+  .modal-enter {
+    animation: none;
+  }
+}
