@@ -119,22 +119,30 @@ resource "aws_ecs_service" "service" {
     assign_public_ip = true
   }
 
-  service_registries {
-    registry_arn = aws_service_discovery_service.api[each.value.cloudmap].arn
-    port         = each.value.port
+  dynamic "service_registries" {
+    for_each = each.value.cloudmap == null ? [] : [1]
+
+    content {
+      registry_arn = aws_service_discovery_service.api[each.value.cloudmap].arn
+      port         = each.value.port
+    }
   }
 
-  service_connect_configuration {
-    enabled   = true
-    namespace = aws_service_discovery_private_dns_namespace.main.arn
+  dynamic "service_connect_configuration" {
+    for_each = each.value.cloudmap == null ? [] : [1]
 
-    service {
-      port_name      = "http"
-      discovery_name = each.value.connect_dns
+    content {
+      enabled   = true
+      namespace = aws_service_discovery_private_dns_namespace.main.arn
 
-      client_alias {
-        port     = each.value.port
-        dns_name = each.value.connect_dns
+      service {
+        port_name      = "http"
+        discovery_name = each.value.connect_dns
+
+        client_alias {
+          port     = each.value.port
+          dns_name = each.value.connect_dns
+        }
       }
     }
   }

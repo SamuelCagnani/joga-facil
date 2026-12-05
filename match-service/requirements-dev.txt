@@ -2,3 +2,4 @@ pytest
 requests
 httpx2
 ruff
+moto[dynamodb]

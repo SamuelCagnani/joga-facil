@@ -1,6 +1,6 @@
 import os
 from contextlib import asynccontextmanager
-from uuid import uuid4
+from datetime import date as date_type
 
 import requests
 from fastapi import (
@@ -14,20 +14,14 @@ from fastapi import (
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app.cluster import (
-    Cluster,
-    State,
-    overlaps,
-    parse_peers,
-    to_minutes,
-)
+from app import persistence
+from app.cluster import Cluster, State, parse_peers, to_minutes
 from app.observability import (
     RESERVATION_CONFLICTS,
     MetricsMiddleware,
     configurar_logs,
     resposta_metricas,
 )
-from app.persistence import carregar_estado, salvar_estado
 from app.resilience import (
     CircuitBreaker,
     CircuitoAberto,
@@ -46,53 +40,17 @@ SERVICE_NAME = os.getenv("SERVICE_NAME", "match-service")
 COURT_SERVICE_URL = os.getenv("COURT_SERVICE_URL", "http://localhost:8001")
 USER_SERVICE_URL = os.getenv("USER_SERVICE_URL", "http://user-service:8005")
 ADVERTISE_URL = os.getenv("ADVERTISE_URL", "http://localhost:8002")
-STATE_FILE = os.getenv("STATE_FILE", "")
-MAX_IDEMPOTENCY = int(os.getenv("MAX_IDEMPOTENCY", "1000"))
 PEERS_RAW = os.getenv(
     "PEERS", "1@localhost:8002,2@localhost:8003,3@localhost:8004"
 )
 JWT_SECRET = carregar_segredo()
 INTERNAL_TOKEN = carregar_token_interno()
 
-
-def _carregar_estado_inicial():
-    if not STATE_FILE:
-        return {
-            "version": 0,
-            "term": 0,
-            "matches": {},
-            "idempotency": {},
-        }
-    return carregar_estado(STATE_FILE)
-
-
-_estado_inicial = _carregar_estado_inicial()
-
 state = State()
-state.matches = _estado_inicial["matches"]
-state.version = _estado_inicial["version"]
-state.next_version = state.version
-state.term = _estado_inicial["term"]
-state.idempotency = _estado_inicial["idempotency"]
-
-
-def _salvar_estado():
-    if not STATE_FILE:
-        return
-    salvar_estado(
-        STATE_FILE,
-        state.version,
-        state.term,
-        state.matches,
-        state.idempotency,
-    )
-
-
 cluster = Cluster(
     node_id=NODE_ID,
     peers=parse_peers(PEERS_RAW),
     state=state,
-    salvar_estado=_salvar_estado,
     internal_token=INTERNAL_TOKEN,
 )
 
@@ -204,65 +162,82 @@ def verificar_token_interno(x_internal_token: str = Header(None)):
         )
 
 
-def _limitar_idempotencia():
-    while len(state.idempotency) > MAX_IDEMPOTENCY:
-        chave_antiga = next(iter(state.idempotency))
-        del state.idempotency[chave_antiga]
+def _usuario_normalizado(usuario):
+    email = usuario.get("email", "")
+    return {
+        "id": usuario["sub"],
+        "name": usuario.get("name") or email or usuario["sub"],
+        "email": email,
+    }
 
 
-def _encaminhar_post(body: MatchIn, chave=None, authorization=None):
-    if cluster.leader_id is None:
-        cluster.start_election()
+def _dados_evento(item, player_email=None):
+    dados = persistence.publico(item)
+    dados["organizer_email"] = item.get("organizer_email")
+    if player_email:
+        dados["player_email"] = player_email
+    return {
+        chave: valor
+        for chave, valor in dados.items()
+        if valor is not None
+    }
+
+
+def _total_partidas():
+    try:
+        return persistence.contar_partidas()
+    except Exception:
+        return 0
+
+
+DIAS_SEMANA = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+def _validar_grade(court_id, data, inicio, fim):
+    try:
+        dia = DIAS_SEMANA[date_type.fromisoformat(data).weekday()]
+    except ValueError:
         raise HTTPException(
-            status_code=503, detail="Sem lider eleito; tente novamente"
+            status_code=400, detail="Data invalida (use YYYY-MM-DD)"
         )
-
-    url = cluster.peers[cluster.leader_id]
-    headers = {}
-    if chave:
-        headers["Idempotency-Key"] = chave
-    if authorization:
-        headers["Authorization"] = authorization
 
     try:
-        resposta = requests.post(
-            f"{url}/matches",
-            json=body.model_dump(),
-            headers=headers or None,
-            timeout=5,
+        resposta = requisicao_com_retry(
+            "GET",
+            f"{COURT_SERVICE_URL}/courts/{court_id}/schedule",
+            tentativas=2,
+            timeout=3,
+            breaker=court_breaker,
         )
-    except requests.RequestException:
-        raise HTTPException(status_code=503, detail="Lider indisponivel")
+    except (CircuitoAberto, requests.exceptions.RequestException):
+        return
 
-    return JSONResponse(
-        status_code=resposta.status_code, content=resposta.json()
-    )
+    if resposta.status_code != 200:
+        return
 
+    weekly = resposta.json().get("weekly") or {}
+    if not weekly:
+        return
 
-def _encaminhar_delete(match_id: str, authorization=None):
-    if cluster.leader_id is None:
-        cluster.start_election()
+    config = weekly.get(dia)
+    if not config:
         raise HTTPException(
-            status_code=503, detail="Sem lider eleito; tente novamente"
+            status_code=400, detail="Quadra fechada nesse dia"
         )
 
-    url = cluster.peers[cluster.leader_id]
-    headers = {"Authorization": authorization} if authorization else None
+    abertura = to_minutes(config["open"])
+    fechamento = to_minutes(config["close"])
+    slot = int(config["slot_minutes"])
 
-    try:
-        resposta = requests.delete(
-            f"{url}/matches/{match_id}",
-            headers=headers,
-            timeout=5,
+    if inicio < abertura or fim > fechamento:
+        raise HTTPException(
+            status_code=400, detail="Horario fora da grade da quadra"
         )
-    except requests.RequestException:
-        raise HTTPException(status_code=503, detail="Lider indisponivel")
-
-    if resposta.status_code == 204:
-        return Response(status_code=204)
-    return JSONResponse(
-        status_code=resposta.status_code, content=resposta.json()
-    )
+    if fim - inicio != slot or (inicio - abertura) % slot != 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Horario deve coincidir com um slot da grade",
+        )
 
 
 @app.get("/health")
@@ -302,7 +277,7 @@ def cluster_status():
         ),
         "term": state.term,
         "version": state.version,
-        "matches_count": len(state.matches),
+        "matches_count": _total_partidas(),
         "replication_paused": state.replication_paused,
         "pending_version": (
             cluster.pending["version"] if cluster.pending else None
@@ -348,13 +323,9 @@ def naming():
 def create_match(
     body: MatchIn,
     request: Request,
-    usuario=Depends(exigir_papeis("ORGANIZER", "ADMIN")),
+    usuario=Depends(exigir_papeis("PLAYER", "ORGANIZER", "ADMIN")),
 ):
     chave = request.headers.get("Idempotency-Key")
-    authorization = request.headers.get("Authorization")
-
-    if not cluster.is_leader():
-        return _encaminhar_post(body, chave, authorization)
 
     try:
         resposta = requisicao_com_retry(
@@ -370,7 +341,9 @@ def create_match(
             detail="Circuito aberto para o court-service",
         )
     except requests.exceptions.RequestException:
-        raise HTTPException(status_code=503, detail="court-service indisponivel")
+        raise HTTPException(
+            status_code=503, detail="court-service indisponivel"
+        )
 
     if resposta.status_code == 404:
         raise HTTPException(
@@ -383,92 +356,74 @@ def create_match(
         inicio = to_minutes(body.start_time)
         fim = to_minutes(body.end_time)
     except ValueError:
-        raise HTTPException(status_code=400, detail="Horario invalido (use HH:MM)")
+        raise HTTPException(
+            status_code=400, detail="Horario invalido (use HH:MM)"
+        )
 
     if fim <= inicio:
         raise HTTPException(
-            status_code=400, detail="Horario final deve ser maior que o inicial"
+            status_code=400,
+            detail="Horario final deve ser maior que o inicial",
         )
 
-    with state.lock:
-        if not cluster.is_leader():
-            raise HTTPException(
-                status_code=503, detail="Lideranca mudou; tente novamente"
-            )
+    _validar_grade(body.court_id, body.date, inicio, fim)
 
-        if chave and chave in state.idempotency:
-            match_id = state.idempotency[chave]
-            if match_id in state.matches:
-                return JSONResponse(
-                    status_code=200,
-                    content=state.matches[match_id],
-                    headers={"Idempotent-Replay": "true"},
-                )
+    if body.max_players < 1:
+        raise HTTPException(
+            status_code=400,
+            detail="max_players deve ser maior que zero",
+        )
 
-        for partida in state.matches.values():
-            if partida["court_id"] != quadra["id"] or partida["date"] != body.date:
-                continue
-            if overlaps(
-                inicio,
-                fim,
-                to_minutes(partida["start_time"]),
-                to_minutes(partida["end_time"]),
-            ):
-                RESERVATION_CONFLICTS.labels(
-                    SERVICE_NAME,
-                    f"match-{NODE_ID}",
-                ).inc()
-                raise HTTPException(
-                    status_code=409,
-                    detail="Ja existe uma reserva nesse horario para esta quadra",
-                )
+    dados = {
+        "court_id": quadra.get("id", body.court_id),
+        "court_name": quadra.get("name", ""),
+        "establishment_name": quadra.get("establishment_name", ""),
+        "title": body.title,
+        "date": body.date,
+        "start_time": body.start_time,
+        "end_time": body.end_time,
+        "max_players": body.max_players,
+        "price_per_player": body.price_per_player,
+    }
 
-        match_id = f"match_{uuid4().hex[:8]}"
-        novo = {
-            "id": match_id,
-            "court_id": quadra["id"],
-            "court_name": quadra["name"],
-            "title": body.title,
-            "date": body.date,
-            "start_time": body.start_time,
-            "end_time": body.end_time,
-            "max_players": body.max_players,
-            "price_per_player": body.price_per_player,
-            "created_by": usuario["sub"],
-        }
+    try:
+        item, replay = persistence.criar_partida(
+            dados,
+            _usuario_normalizado(usuario),
+            chave,
+        )
+    except persistence.Conflito as erro:
+        RESERVATION_CONFLICTS.labels(
+            SERVICE_NAME,
+            f"match-{NODE_ID}",
+        ).inc()
+        raise HTTPException(status_code=409, detail=str(erro))
 
-        novo_estado = dict(state.matches)
-        novo_estado[match_id] = novo
-        nova_versao = state.next_version + 1
+    partida = persistence.publico(item)
 
-        if not cluster.prepare_replication(novo_estado, nova_versao):
-            cluster.abort_replication(nova_versao)
-            raise HTTPException(
-                status_code=503,
-                detail="Sem quorum para preparar a replicacao da partida",
-            )
+    if replay:
+        return JSONResponse(
+            status_code=200,
+            content=partida,
+            headers={"Idempotent-Replay": "true"},
+        )
 
-        state.matches = novo_estado
-        state.version = nova_versao
-        state.next_version = nova_versao
+    persistence.publicar_evento(
+        "MATCH_CREATED", _dados_evento(item)
+    )
+    if partida["status"] == "FULL":
+        persistence.publicar_evento("MATCH_FULL", _dados_evento(item))
 
-        if chave:
-            state.idempotency[chave] = match_id
-            _limitar_idempotencia()
-
-        _salvar_estado()
-
-        if not cluster.commit_replication(nova_versao):
-            raise HTTPException(
-                status_code=503,
-                detail="Sem quorum para confirmar a replicacao da partida",
-            )
-
-        return novo
+    return JSONResponse(status_code=201, content=partida)
 
 
 @app.get("/matches")
-def list_matches(response: Response):
+def list_matches(
+    response: Response,
+    date: str = None,
+    court_id: str = None,
+    open: bool = None,
+):
     response.headers["X-Node-Id"] = str(NODE_ID)
     response.headers["X-Role"] = cluster.role()
     response.headers["X-State-Version"] = str(state.version)
@@ -476,61 +431,97 @@ def list_matches(response: Response):
     response.headers["X-Leader-Id"] = (
         str(cluster.leader_id) if cluster.leader_id is not None else ""
     )
-    return list(state.matches.values())
+
+    partidas = persistence.listar_partidas(
+        date=date,
+        court_id=court_id,
+        open=open,
+    )
+    return [persistence.publico(item) for item in partidas]
+
+
+@app.get("/matches/{match_id}")
+def get_match(match_id: str):
+    try:
+        item, participantes = persistence.detalhar_partida(match_id)
+    except persistence.NaoEncontrado:
+        raise HTTPException(status_code=404, detail="Partida nao encontrada")
+
+    return {
+        "match": persistence.publico(item),
+        "participants": [
+            persistence.participante_publico(participante)
+            for participante in participantes
+        ],
+    }
+
+
+@app.post("/matches/{match_id}/join")
+def join_match(match_id: str, usuario=Depends(usuario_atual)):
+    participante = _usuario_normalizado(usuario)
+
+    try:
+        item = persistence.entrar_partida(match_id, participante)
+    except persistence.NaoEncontrado:
+        raise HTTPException(status_code=404, detail="Partida nao encontrada")
+    except persistence.Conflito as erro:
+        raise HTTPException(status_code=409, detail=str(erro))
+
+    dados = _dados_evento(item, participante["email"])
+    persistence.publicar_evento("PLAYER_JOINED", dados)
+
+    partida = persistence.publico(item)
+    if partida["status"] == "FULL":
+        persistence.publicar_evento("MATCH_FULL", dados)
+
+    return partida
+
+
+@app.delete("/matches/{match_id}/participants/me", status_code=204)
+def leave_match(match_id: str, usuario=Depends(usuario_atual)):
+    try:
+        item = persistence.sair_partida(match_id, usuario["sub"])
+    except persistence.NaoEncontrado:
+        raise HTTPException(status_code=404, detail="Participante nao encontrado")
+    except persistence.Conflito as erro:
+        raise HTTPException(status_code=409, detail=str(erro))
+
+    persistence.publicar_evento(
+        "PLAYER_LEFT",
+        _dados_evento(item, usuario.get("email")),
+    )
+
+    return Response(status_code=204)
 
 
 @app.delete("/matches/{match_id}", status_code=204)
 def delete_match(
     match_id: str,
-    request: Request,
-    usuario=Depends(exigir_papeis("ORGANIZER", "ADMIN")),
+    usuario=Depends(usuario_atual),
 ):
-    if not cluster.is_leader():
-        return _encaminhar_delete(
-            match_id,
-            request.headers.get("Authorization"),
+    item = persistence.buscar_partida(match_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Partida nao encontrada")
+
+    if (
+        usuario.get("role") != "ADMIN"
+        and item.get("organizer_id") != usuario["sub"]
+    ):
+        raise HTTPException(
+            status_code=403, detail="Permissao insuficiente"
         )
 
-    with state.lock:
-        if not cluster.is_leader():
-            raise HTTPException(
-                status_code=503, detail="Lideranca mudou; tente novamente"
-            )
+    try:
+        item, alterado = persistence.cancelar_partida(match_id)
+    except persistence.NaoEncontrado:
+        raise HTTPException(status_code=404, detail="Partida nao encontrada")
 
-        if match_id not in state.matches:
-            raise HTTPException(status_code=404, detail="Partida nao encontrada")
+    if alterado:
+        persistence.publicar_evento(
+            "MATCH_CANCELLED", _dados_evento(item)
+        )
 
-        novo_estado = {
-            chave: valor
-            for chave, valor in state.matches.items()
-            if chave != match_id
-        }
-        nova_versao = state.next_version + 1
-
-        if not cluster.prepare_replication(novo_estado, nova_versao):
-            cluster.abort_replication(nova_versao)
-            raise HTTPException(
-                status_code=503,
-                detail="Sem quorum para preparar a remocao",
-            )
-
-        state.matches = novo_estado
-        state.version = nova_versao
-        state.next_version = nova_versao
-        state.idempotency = {
-            chave: valor
-            for chave, valor in state.idempotency.items()
-            if valor != match_id
-        }
-        _salvar_estado()
-
-        if not cluster.commit_replication(nova_versao):
-            raise HTTPException(
-                status_code=503,
-                detail="Sem quorum para confirmar a remocao",
-            )
-
-        return Response(status_code=204)
+    return Response(status_code=204)
 
 
 @app.post("/internal/election")
@@ -583,12 +574,19 @@ def internal_abort(
 
 @app.get("/internal/state")
 def internal_state(_=Depends(verificar_token_interno)):
+    try:
+        partidas = persistence.listar_partidas()
+    except Exception:
+        partidas = []
+
     return {
         "node_id": NODE_ID,
         "term": state.term,
         "version": state.version,
         "leader_id": cluster.leader_id,
-        "matches": state.matches,
+        "matches": {
+            item["id"]: persistence.publico(item) for item in partidas
+        },
     }
 
 

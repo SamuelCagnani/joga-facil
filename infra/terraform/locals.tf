@@ -25,7 +25,8 @@ locals {
       image        = "${aws_ecr_repository.service["user-service"].repository_url}:${var.image_tag}"
       environment = [
         { name = "SERVICE_NAME", value = "user-service" },
-        { name = "DB_PATH", value = "/tmp/users.db" },
+        { name = "AWS_REGION", value = var.aws_region },
+        { name = "DYNAMODB_TABLE", value = "${local.name}-data" },
         { name = "SEED_ADMIN_EMAIL", value = "admin@jogafacil.com" },
         { name = "SEED_ADMIN_PASSWORD", value = "admin1234" },
         { name = "SEED_OWNER_EMAIL", value = "owner@jogafacil.com" },
@@ -43,6 +44,8 @@ locals {
       image        = "${aws_ecr_repository.service["court-service"].repository_url}:${var.image_tag}"
       environment = [
         { name = "SERVICE_NAME", value = "court-service" },
+        { name = "AWS_REGION", value = var.aws_region },
+        { name = "DYNAMODB_TABLE", value = "${local.name}-data" },
       ]
     }
 
@@ -57,6 +60,9 @@ locals {
         { name = "COURT_SERVICE_URL", value = "http://court-service:8001" },
         { name = "USER_SERVICE_URL", value = "http://user-service:8005" },
         { name = "PEERS", value = local.match_peers },
+        { name = "AWS_REGION", value = var.aws_region },
+        { name = "DYNAMODB_TABLE", value = "${local.name}-data" },
+        { name = "SNS_TOPIC_ARN", value = aws_sns_topic.events.arn },
       ]
     }
 
@@ -71,6 +77,9 @@ locals {
         { name = "COURT_SERVICE_URL", value = "http://court-service:8001" },
         { name = "USER_SERVICE_URL", value = "http://user-service:8005" },
         { name = "PEERS", value = local.match_peers },
+        { name = "AWS_REGION", value = var.aws_region },
+        { name = "DYNAMODB_TABLE", value = "${local.name}-data" },
+        { name = "SNS_TOPIC_ARN", value = aws_sns_topic.events.arn },
       ]
     }
 
@@ -85,6 +94,21 @@ locals {
         { name = "COURT_SERVICE_URL", value = "http://court-service:8001" },
         { name = "USER_SERVICE_URL", value = "http://user-service:8005" },
         { name = "PEERS", value = local.match_peers },
+        { name = "AWS_REGION", value = var.aws_region },
+        { name = "DYNAMODB_TABLE", value = "${local.name}-data" },
+        { name = "SNS_TOPIC_ARN", value = aws_sns_topic.events.arn },
+      ]
+    }
+
+    notification = {
+      service_name = "notification-service"
+      port         = 8006
+      image        = "${aws_ecr_repository.service["notification-service"].repository_url}:${var.image_tag}"
+      environment = [
+        { name = "SERVICE_NAME", value = "notification-service" },
+        { name = "AWS_REGION", value = var.aws_region },
+        { name = "SQS_QUEUE_URL", value = aws_sqs_queue.notifications.id },
+        { name = "SES_SENDER", value = var.ses_emails[0] },
       ]
     }
   }
@@ -120,6 +144,12 @@ locals {
       port        = 8002
       cloudmap    = "match"
       connect_dns = "match-3"
+    }
+    notification = {
+      task        = "notification"
+      port        = 8006
+      cloudmap    = null
+      connect_dns = null
     }
   }
 

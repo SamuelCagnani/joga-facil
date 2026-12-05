@@ -1,35 +1,27 @@
-import sys
-from pathlib import Path
-
 import pytest
+from app.main import criar_app
 from fastapi.testclient import TestClient
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from app.main import criar_app
-
-ADMIN_EMAIL = "admin@teste.com"
+SEGREDO = "segredo-de-teste-com-mais-de-32-bytes"
+ADMIN_EMAIL = "admin@jogafacil.com"
 ADMIN_SENHA = "admin1234"
 
 
 @pytest.fixture
-def cliente(tmp_path, monkeypatch):
+def cliente(monkeypatch):
     monkeypatch.setenv("SEED_ADMIN_EMAIL", ADMIN_EMAIL)
     monkeypatch.setenv("SEED_ADMIN_PASSWORD", ADMIN_SENHA)
 
-    app = criar_app(
-        db_path=tmp_path / "users.db",
-        jwt_secret="segredo-de-teste-com-mais-de-32-bytes",
-    )
+    app = criar_app(jwt_secret=SEGREDO)
     with TestClient(app) as test_client:
         yield test_client
 
 
-def _registrar(cliente, email="ana@teste.com", senha="senha1234"):
-    return cliente.post(
-        "/auth/register",
-        json={"email": email, "name": "Ana", "password": senha},
-    )
+def _registrar(cliente, email="ana@teste.com", senha="senha1234", role=None):
+    corpo = {"email": email, "name": "Ana", "password": senha}
+    if role is not None:
+        corpo["role"] = role
+    return cliente.post("/auth/register", json=corpo)
 
 
 def _login(cliente, email, senha):
@@ -37,6 +29,10 @@ def _login(cliente, email, senha):
         "/auth/login",
         json={"email": email, "password": senha},
     )
+
+
+def _headers(token):
+    return {"Authorization": f"Bearer {token}"}
 
 
 def test_registro_e_login(cliente):
@@ -48,10 +44,9 @@ def test_registro_e_login(cliente):
     assert "password" not in dados["user"]
     assert "password_hash" not in dados["user"]
 
-    token = dados["token"]
     meu_usuario = cliente.get(
         "/auth/me",
-        headers={"Authorization": f"Bearer {token}"},
+        headers=_headers(dados["token"]),
     )
 
     assert meu_usuario.status_code == 200
@@ -61,6 +56,20 @@ def test_registro_e_login(cliente):
 
     assert login.status_code == 200
     assert login.json()["token"]
+
+
+def test_registro_aceita_owner(cliente):
+    resposta = _registrar(cliente, role="OWNER")
+
+    assert resposta.status_code == 201
+    assert resposta.json()["user"]["role"] == "OWNER"
+
+
+@pytest.mark.parametrize("papel", ["ORGANIZER", "ADMIN"])
+def test_registro_publico_nao_aceita_papeis_internos(cliente, papel):
+    resposta = _registrar(cliente, role=papel)
+
+    assert resposta.status_code == 400
 
 
 def test_login_com_senha_errada_retorna_401(cliente):
@@ -80,12 +89,8 @@ def test_me_sem_token_retorna_401(cliente):
 
 def test_listar_usuarios_exige_admin(cliente):
     registro = _registrar(cliente)
-    token = registro.json()["token"]
 
-    resposta = cliente.get(
-        "/users",
-        headers={"Authorization": f"Bearer {token}"},
-    )
+    resposta = cliente.get("/users", headers=_headers(registro.json()["token"]))
 
     assert resposta.status_code == 403
 
@@ -96,12 +101,13 @@ def test_admin_lista_e_atualiza_papel(cliente):
 
     login = _login(cliente, ADMIN_EMAIL, ADMIN_SENHA)
     token_admin = login.json()["token"]
-    headers = {"Authorization": f"Bearer {token_admin}"}
+    headers = _headers(token_admin)
 
     listagem = cliente.get("/users", headers=headers)
 
     assert listagem.status_code == 200
-    assert len(listagem.json()) == 2
+    ids = {usuario["id"] for usuario in listagem.json()}
+    assert ids == {"user_admin", usuario_id}
 
     alteracao = cliente.patch(
         f"/users/{usuario_id}/role",
@@ -111,6 +117,29 @@ def test_admin_lista_e_atualiza_papel(cliente):
 
     assert alteracao.status_code == 200
     assert alteracao.json()["role"] == "ORGANIZER"
+
+
+def test_seeds_tem_ids_fixos(monkeypatch):
+    monkeypatch.setenv("SEED_ADMIN_EMAIL", "admin@jogafacil.com")
+    monkeypatch.setenv("SEED_ADMIN_PASSWORD", "admin1234")
+    monkeypatch.setenv("SEED_OWNER_EMAIL", "owner@jogafacil.com")
+    monkeypatch.setenv("SEED_OWNER_PASSWORD", "owner1234")
+    monkeypatch.setenv("SEED_ORGANIZER_EMAIL", "organizer@jogafacil.com")
+    monkeypatch.setenv("SEED_ORGANIZER_PASSWORD", "organizer1234")
+    monkeypatch.setenv("SEED_PLAYER_EMAIL", "player@jogafacil.com")
+    monkeypatch.setenv("SEED_PLAYER_PASSWORD", "player1234")
+
+    app = criar_app(jwt_secret=SEGREDO)
+    with TestClient(app) as cliente:
+        for user_id, email, senha in [
+            ("user_admin", "admin@jogafacil.com", "admin1234"),
+            ("user_owner", "owner@jogafacil.com", "owner1234"),
+            ("user_organizer", "organizer@jogafacil.com", "organizer1234"),
+            ("user_player", "player@jogafacil.com", "player1234"),
+        ]:
+            login = _login(cliente, email, senha)
+            assert login.status_code == 200
+            assert login.json()["user"]["id"] == user_id
 
 
 def test_registro_com_senha_curta_retorna_400(cliente):
@@ -125,3 +154,12 @@ def test_registro_com_email_duplicado_retorna_409(cliente):
     resposta = _registrar(cliente)
 
     assert resposta.status_code == 409
+
+
+def test_health_conta_usuarios(cliente):
+    _registrar(cliente)
+
+    resposta = cliente.get("/health")
+
+    assert resposta.status_code == 200
+    assert resposta.json()["users_count"] == 2

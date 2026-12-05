@@ -165,11 +165,3 @@ resource "aws_s3_bucket_policy" "frontend" {
   bucket = aws_s3_bucket.frontend.id
   policy = data.aws_iam_policy_document.frontend_bucket.json
 }
-
-resource "aws_s3_object" "index" {
-  bucket       = aws_s3_bucket.frontend.id
-  key          = "index.html"
-  source       = "${path.module}/placeholder/index.html"
-  etag         = filemd5("${path.module}/placeholder/index.html")
-  content_type = "text/html"
-}

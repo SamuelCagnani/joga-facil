@@ -21,7 +21,6 @@ from app.database import (
     buscar_por_id,
     contar_usuarios,
     criar_usuario,
-    inicializar_banco,
     listar_usuarios,
 )
 from app.observability import (
@@ -30,7 +29,17 @@ from app.observability import (
     resposta_metricas,
 )
 
-DB_PATH_PADRAO = os.getenv("DB_PATH", "/data/users.db")
+SEEDS = [
+    ("user_admin", "ADMIN", "SEED_ADMIN_EMAIL", "SEED_ADMIN_PASSWORD"),
+    ("user_owner", "OWNER", "SEED_OWNER_EMAIL", "SEED_OWNER_PASSWORD"),
+    (
+        "user_organizer",
+        "ORGANIZER",
+        "SEED_ORGANIZER_EMAIL",
+        "SEED_ORGANIZER_PASSWORD",
+    ),
+    ("user_player", "PLAYER", "SEED_PLAYER_EMAIL", "SEED_PLAYER_PASSWORD"),
+]
 
 
 def carregar_segredo():
@@ -62,27 +71,22 @@ def _validar_senha(senha):
         raise HTTPException(400, "Senha deve ter no maximo 72 bytes")
 
 
-def _semear_usuarios(db_path):
-    seeds = [
-        ("ADMIN", "SEED_ADMIN_EMAIL", "SEED_ADMIN_PASSWORD"),
-        ("OWNER", "SEED_OWNER_EMAIL", "SEED_OWNER_PASSWORD"),
-        ("ORGANIZER", "SEED_ORGANIZER_EMAIL", "SEED_ORGANIZER_PASSWORD"),
-        ("PLAYER", "SEED_PLAYER_EMAIL", "SEED_PLAYER_PASSWORD"),
-    ]
-
-    for papel, email_env, senha_env in seeds:
+def _semear_usuarios():
+    for user_id, papel, email_env, senha_env in SEEDS:
         email = os.getenv(email_env)
         senha = os.getenv(senha_env)
         if not email or not senha:
             continue
-        if buscar_por_email(db_path, email) is not None:
+        if buscar_por_id(user_id) is not None:
+            continue
+        if buscar_por_email(email) is not None:
             continue
         criar_usuario(
-            db_path,
             email,
             papel.title(),
             hash_senha(senha),
             papel,
+            user_id=user_id,
         )
 
 
@@ -90,6 +94,7 @@ class RegisterIn(BaseModel):
     email: EmailStr
     name: str
     password: str
+    role: str | None = None
 
 
 class LoginIn(BaseModel):
@@ -101,16 +106,14 @@ class RoleIn(BaseModel):
     role: str
 
 
-def criar_app(db_path=None, jwt_secret=None):
-    db_path = Path(db_path or DB_PATH_PADRAO)
+def criar_app(jwt_secret=None):
     segredo = jwt_secret or carregar_segredo()
 
     configurar_logs("user-service", "user-service")
 
     @asynccontextmanager
     async def lifespan(app):
-        inicializar_banco(db_path)
-        _semear_usuarios(db_path)
+        _semear_usuarios()
         yield
 
     app = FastAPI(title="JogaFacil - User Service", lifespan=lifespan)
@@ -119,7 +122,6 @@ def criar_app(db_path=None, jwt_secret=None):
         service="user-service",
         node="user-service",
     )
-    app.state.db_path = db_path
     app.state.jwt_secret = segredo
 
     def usuario_atual(request: Request, authorization: str = Header(None)):
@@ -141,7 +143,7 @@ def criar_app(db_path=None, jwt_secret=None):
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
-        usuario = buscar_por_id(request.app.state.db_path, dados["sub"])
+        usuario = buscar_por_id(dados["sub"])
         if usuario is None:
             raise HTTPException(
                 401,
@@ -167,7 +169,7 @@ def criar_app(db_path=None, jwt_secret=None):
         return {
             "status": "ok",
             "service": "user-service",
-            "users_count": contar_usuarios(db_path),
+            "users_count": contar_usuarios(),
         }
 
     @app.get("/metrics")
@@ -177,13 +179,16 @@ def criar_app(db_path=None, jwt_secret=None):
     @app.post("/auth/register", status_code=201)
     def registrar(body: RegisterIn):
         _validar_senha(body.password)
+        papel = (body.role or "PLAYER").upper()
+        if papel not in ("PLAYER", "OWNER"):
+            raise HTTPException(400, "Papel invalido")
+
         try:
             usuario = criar_usuario(
-                db_path,
                 body.email,
                 body.name,
                 hash_senha(body.password),
-                "PLAYER",
+                papel,
             )
         except EmailJaExiste:
             raise HTTPException(409, "Email ja cadastrado")
@@ -191,7 +196,7 @@ def criar_app(db_path=None, jwt_secret=None):
 
     @app.post("/auth/login")
     def login(body: LoginIn):
-        usuario = buscar_por_email(db_path, body.email)
+        usuario = buscar_por_email(body.email)
         if usuario is None or not verificar_senha(
             body.password, usuario["password_hash"]
         ):
@@ -204,7 +209,7 @@ def criar_app(db_path=None, jwt_secret=None):
 
     @app.get("/users")
     def usuarios(usuario=Depends(exigir_admin)):
-        return [_usuario_publico(item) for item in listar_usuarios(db_path)]
+        return [_usuario_publico(item) for item in listar_usuarios()]
 
     @app.patch("/users/{user_id}/role")
     def alterar_papel(
@@ -218,7 +223,7 @@ def criar_app(db_path=None, jwt_secret=None):
         if user_id == usuario["id"] and papel != "ADMIN":
             raise HTTPException(400, "Admin nao pode remover o proprio papel")
 
-        atualizado = atualizar_papel(db_path, user_id, papel)
+        atualizado = atualizar_papel(user_id, papel)
         if atualizado is None:
             raise HTTPException(404, "Usuario nao encontrado")
         return _usuario_publico(atualizado)
