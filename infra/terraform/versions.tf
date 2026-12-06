@@ -12,7 +12,13 @@ terraform {
     }
   }
 
-  # Estado local por enquanto. Para producao, migrar para backend S3 + lock DynamoDB.
+  backend "s3" {
+    bucket       = "jogafacil-terraform-state-473009223019"
+    key          = "jogafacil/dev/terraform.tfstate"
+    region       = "us-east-1"
+    encrypt      = true
+    use_lockfile = true
+  }
 }
 
 provider "aws" {

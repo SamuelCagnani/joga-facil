@@ -8,6 +8,16 @@ output "cloudfront_url" {
   value       = "https://${aws_cloudfront_distribution.frontend.domain_name}"
 }
 
+output "frontend_bucket" {
+  description = "Bucket S3 do frontend"
+  value       = aws_s3_bucket.frontend.bucket
+}
+
+output "cloudfront_distribution_id" {
+  description = "ID da distribuicao CloudFront"
+  value       = aws_cloudfront_distribution.frontend.id
+}
+
 output "ecr_repositories" {
   description = "URLs dos repositorios ECR por servico"
   value       = { for key, repo in aws_ecr_repository.service : key => repo.repository_url }

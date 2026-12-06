@@ -1,233 +1,148 @@
-# Deploy na AWS EC2 — Entrega 4
+# Deploy e operação na AWS
 
-Guia do deploy do JogaFácil em uma instância Amazon EC2 com Docker Compose, TLS e
-monitoramento.
+Arquitetura gerenciada do JogaFácil: CloudFront + WAF, API Gateway HTTP API,
+ECS Fargate com Service Connect, DynamoDB, SNS/SQS, SES e CloudWatch.
 
-## Dados da instância
-
-| Item | Valor |
-| ---- | ----- |
-| Instance ID | `i-04e80b438a1ba9efa` |
-| Tipo | `t3.small` |
-| Região | `us-east-1` (AZ `us-east-1a`) |
-| Elastic IP | `35.170.97.213` |
-| Security Group | `sg-0f7890dcdf1f9388b` (`jogafacil-sg`) |
-| Subnet / VPC | `subnet-0588f6223891b02e0` / `vpc-019c88cfbb8223edd` |
-| Conta AWS | `473009223019` |
-
-> O Elastic IP mantém o endereço público mesmo depois de parar e iniciar a instância.
-> Sem ele, o DuckDNS e o certificado TLS quebram quando o IP muda.
-
-## URLs
-
-| Serviço | URL |
-| ------- | --- |
-| Frontend | `https://SEU_DOMINIO` (DuckDNS) |
-| Frontend HTTP | `http://SEU_DOMINIO` (redireciona para HTTPS) |
-| SSH | `ssh -i ~/.ssh/jogafacil.pem ubuntu@35.170.97.213` |
-| Prometheus | `http://localhost:9090` via túnel SSH |
-| Grafana | `http://localhost:3000` via túnel SSH |
-
-Túnel para acessar o monitoramento com segurança:
-
-```bash
-ssh -i ~/.ssh/jogafacil.pem -L 9090:localhost:9090 -L 3000:localhost:3000 \
-  ubuntu@35.170.97.213
-```
+A versão antiga em EC2/Docker Compose está preservada na tag `entrega4`.
 
 ## Pré-requisitos
 
-1. Elastic IP associado à instância.
-2. Subdomínio DuckDNS apontando para o Elastic IP.
-3. Security Group com 80/443 públicos, 22 restrito e portas internas fechadas.
-4. Docker e Docker Compose instalados (já configurados na instância).
+- Conta AWS com permissão de administrador
+- AWS CLI configurado
+- Terraform >= 1.6
+- Docker
+- Node.js 20
 
-## Security Group
+## 1. Estado remoto
 
-Estado esperado:
+O Terraform usa o bucket `jogafacil-terraform-state-473009223019` e trava com
+`use_lockfile`. O bucket já está criado e versionado.
 
-- `80` e `443` para `0.0.0.0/0`;
-- `22` apenas para o IP do desenvolvedor;
-- `8001` a `8005` **não** devem estar públicos.
-
-Conferir:
+## 2. Variáveis
 
 ```bash
-aws ec2 describe-security-groups --region us-east-1 \
-  --group-ids sg-0f7890dcdf1f9388b \
-  --query 'SecurityGroups[0].IpPermissions[].{Proto:IpProtocol,From:FromPort,To:ToPort,Ranges:IpRanges[].CidrIp}' \
-  --output json
+cd infra/terraform
+cp terraform.tfvars.example terraform.tfvars
+# ajuste os e-mails do SES e o e-mail de alarmes
 ```
 
-Se o SSH parar de funcionar, o IP do desenvolvedor provavelmente mudou. Libere o IP atual:
+## 3. Aplicar a infraestrutura
 
 ```bash
-NOVO_IP=$(curl -s https://api.ipify.org)
-aws ec2 authorize-security-group-ingress --region us-east-1 \
-  --group-id sg-0f7890dcdf1f9388b --protocol tcp --port 22 \
-  --cidr "$NOVO_IP/32"
+terraform init
+terraform plan -out=tfplan
+terraform apply tfplan
 ```
 
-Remova a regra antiga depois:
+## 4. Publicar imagens
 
 ```bash
-aws ec2 revoke-security-group-ingress --region us-east-1 \
-  --group-id sg-0f7890dcdf1f9388b --protocol tcp --port 22 \
-  --cidr "IP_ANTIGO/32"
-```
+REGISTRY=473009223019.dkr.ecr.us-east-1.amazonaws.com
+aws ecr get-login-password --region us-east-1 \
+  | docker login --username AWS --password-stdin "$REGISTRY"
 
-## DuckDNS
-
-1. Acesse https://www.duckdns.org e crie um subdomínio.
-2. Aponte o subdomínio para `35.170.97.213`.
-3. Valide a resolução:
-
-```bash
-dig +short SEU_DOMINIO
-```
-
-O resultado deve ser `35.170.97.213`.
-
-## Deploy
-
-```bash
-ssh -i ~/.ssh/jogafacil.pem ubuntu@35.170.97.213
-cd /home/ubuntu/jogafacil
-git pull
-
-cp .env.example .env
-# edite .env com o domínio, email e senhas
-./scripts/gerar-segredos.sh
-
-docker compose up -d --build
-docker compose ps
-```
-
-O primeiro start cria os usuários de demonstração no `user-service`.
-
-## TLS
-
-Com o DNS já apontando para o Elastic IP:
-
-```bash
-DOMAIN=SEU_DOMINIO EMAIL=seu-email@exemplo.com \
-  ./scripts/init-letsencrypt.sh
-```
-
-Teste primeiro em staging:
-
-```bash
-STAGING=1 DOMAIN=SEU_DOMINIO EMAIL=seu-email@exemplo.com \
-  ./scripts/init-letsencrypt.sh
-```
-
-Depois da emissão real, o nginx sobe com o override de TLS:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.tls.yml ps
-curl -I https://SEU_DOMINIO
-```
-
-Renovação automática:
-
-```bash
-./scripts/renew-cert.sh
-```
-
-Cron sugerido:
-
-```cron
-0 3 * * * /home/ubuntu/jogafacil/scripts/renew-cert.sh >> /var/log/jogafacil-cert.log 2>&1
-```
-
-## Validação
-
-```bash
-# frontend e TLS
-curl -I https://SEU_DOMINIO
-curl -I http://SEU_DOMINIO
-
-# status das réplicas
-for n in 1 2 3; do
-  curl -s https://SEU_DOMINIO/replica$n/cluster/status
-  echo
+for svc in user-service court-service match-service notification-service; do
+  docker build -t "$REGISTRY/jogafacil-dev/$svc:latest" "$svc"
+  docker push "$REGISTRY/jogafacil-dev/$svc:latest"
 done
 
-# login
-curl -s -X POST https://SEU_DOMINIO/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"admin@jogafacil.com","password":"admin1234"}'
-
-# monitoramento local
-curl -s localhost:9090/api/v1/targets
-curl -s localhost:3000/api/health
+for svc in user court match-1 match-2 match-3 notification; do
+  aws ecs update-service --cluster jogafacil-dev \
+    --service "jogafacil-dev-$svc" --force-new-deployment
+done
 ```
 
-Roteiro completo:
+## 5. Publicar o frontend
 
 ```bash
-./scripts/demo-entrega4.sh
+cd frontend-react
+npm ci
+npm run build
+BUCKET=$(terraform -chdir=../infra/terraform output -raw frontend_bucket)
+DIST=$(terraform -chdir=../infra/terraform output -raw cloudfront_distribution_id)
+aws s3 sync dist "s3://$BUCKET" --delete
+aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/*"
 ```
 
-## Atualizar o sistema
+## 6. Validar
 
 ```bash
-cd /home/ubuntu/jogafacil
-git pull
-docker compose up -d --build
+CF=$(terraform -chdir=infra/terraform output -raw cloudfront_url)
+curl -s "$CF/api/health/user"
+curl -s "$CF/api/health/court"
+curl -s "$CF/api/health/match"
+curl -s "$CF/api/courts"
+
+cd frontend-react
+APP_URL="$CF" npm run e2e
 ```
 
-Se o TLS já estiver ativo:
+## 7. SES
+
+O SES começa em sandbox. Verifique remetente e destinatários:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d --build
+aws ses get-identity-verification-attributes \
+  --identities samuelcagnani@gmail.com --region us-east-1
 ```
 
-## Comandos úteis
+O remetente usado pelo notification-service é o primeiro e-mail de
+`ses_emails`.
+
+## 8. CI/CD
+
+- `.github/workflows/ci.yml` roda em todo push/PR: testes, lint, build e
+  validação do Terraform.
+- `.github/workflows/deploy.yml` é manual e exige os secrets:
+  - `AWS_ACCESS_KEY_ID`
+  - `AWS_SECRET_ACCESS_KEY`
+
+Cadastre em Settings → Secrets and variables → Actions.
+
+## 9. Operação
 
 ```bash
-docker compose ps
-docker compose logs -f match-3
-docker compose logs -f user-service
-docker compose restart match-1
-docker compose stop match-3
-docker compose start match-3
-docker stats
+CLUSTER=jogafacil-dev
+
+aws ecs describe-services --cluster $CLUSTER \
+  --services jogafacil-dev-user jogafacil-dev-court \
+             jogafacil-dev-match-1 jogafacil-dev-match-2 jogafacil-dev-match-3 \
+             jogafacil-dev-notification
+
+aws logs tail /ecs/jogafacil-dev/match-1 --follow
+aws logs tail /ecs/jogafacil-dev/notification --follow
+
+aws sqs get-queue-attributes \
+  --queue-url https://sqs.us-east-1.amazonaws.com/473009223019/jogafacil-dev-notifications \
+  --attribute-names ApproximateNumberOfMessages
+
+aws cloudwatch list-dashboards
+aws cloudwatch describe-alarms --state-value ALARM
 ```
 
-## Encerramento
+## 10. Custos
 
-Para parar de cobrar:
+A configuração evita NAT Gateway e ALB. O custo estimado é de aproximadamente
+US$ 30 por duas semanas com o ambiente ligado. Para parar:
 
 ```bash
-aws ec2 terminate-instances --region us-east-1 \
-  --instance-ids i-04e80b438a1ba9efa
+cd infra/terraform
+terraform destroy
 ```
 
-Se usar apenas `stop`, o Elastic IP continua reservado e o volume EBS continua
-gerando custo pequeno.
+Se for manter o ambiente, configure um orçamento no AWS Budgets.
 
-## Observações de segurança
+## 11. Limitações
 
-- Apenas 80/443 são públicos.
-- `/internal/*` é bloqueado no nginx e exige `X-Internal-Token`.
-- `/metrics` não é exposto pelo nginx; o Prometheus coleta pela rede interna.
-- Grafana e Prometheus ficam em `127.0.0.1` e são acessados por túnel SSH.
-- Segredos ficam em `secrets/` (ignorado pelo Git) e são montados como Docker secrets.
-- O certificado é renovado pelo `scripts/renew-cert.sh`.
+- WAF protege a borda CloudFront; o WAF da AWS não associa em stage de HTTP API.
+- Sem domínio próprio; o CloudFront usa o domínio padrão.
+- SES em sandbox exige e-mails verificados.
+- Sem pagamentos reais.
+- Uma única região.
 
-## Deploy da Entrega 4 (executado em 14/11/2026)
+## 12. Ecossistema
 
-- Elastic IP `35.170.97.213` associado à instância.
-- Instância redimensionada para `t3.small`.
-- Volume raiz expandido de 8 GB para 20 GB para comportar as imagens de monitoramento.
-- Código enviado por `tar` + `scp`, segredos gerados na instância e
-  `docker compose up -d --build` executado com sucesso.
-- Validação pública em `http://35.170.97.213`:
-  - login e `/users` funcionando;
-  - réplicas saudáveis e líder `match-3`;
-  - `scripts/demo-entrega4.sh` executado dentro da instância com sucesso;
-  - Prometheus com os cinco alvos `up`;
-  - Grafana operacional.
-- TLS pendente: criar o subdomínio DuckDNS apontando para `35.170.97.213` e executar
-  `DOMAIN=... EMAIL=... ./scripts/init-letsencrypt.sh`.
+- Frontend: https://d1yf0z8r1x3o5c.cloudfront.net
+- API: https://d1yf0z8r1x3o5c.cloudfront.net/api
+- Cluster ECS: `jogafacil-dev`
+- Região: `us-east-1`
