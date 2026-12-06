@@ -142,6 +142,7 @@ demonstração de failover.
 - HTTPS nas bordas;
 - WAF com regras gerenciadas e rate limit;
 - JWT HS256 com emissor, público, expiração e `jti`;
+- OAuth Google (Authorization Code + PKCE, state, nonce e `email_verified`);
 - `token_version`: troca de papel ou senha invalida tokens antigos;
 - bcrypt para senhas;
 - papéis `PLAYER`, `ORGANIZER`, `OWNER`, `ADMIN`;
@@ -157,6 +158,7 @@ para erros 5xx, fila acumulada, CPU e tarefas ausentes.
 ## 7. Funcionalidades de negócio
 
 - cadastro e login de jogadores e donos;
+- login e cadastro com Google (jogador e dono);
 - auto-cadastro de dono, com estabelecimento e quadras criados no painel;
 - vários estabelecimentos e quadras por dono;
 - busca de quadras e estabelecimentos;
@@ -177,12 +179,12 @@ para erros 5xx, fila acumulada, CPU e tarefas ausentes.
 
 | Serviço | Testes |
 |---|---|
-| user-service | 39 |
+| user-service | 50 |
 | court-service | 41 |
 | match-service | 69 |
 | notification-service | 9 |
-| **Total backend** | **158** |
-| Frontend E2E (Playwright) | 18 |
+| **Total backend** | **169** |
+| Frontend E2E (Playwright) | 21 |
 
 Todos passando, com `ruff` sem erros e `terraform validate` OK.
 
@@ -199,9 +201,11 @@ Executados contra `https://joga-facil.app.br`, em duas execuções consecutivas:
 - admin: filtro de usuários, troca de papel, invalidação do token antigo e
   bloqueio de auto-rebaixamento;
 - autorização: rota protegida para anônimo, jogador não cancela partida alheia
-  e dono não altera estabelecimento de outro dono.
+  e dono não altera estabelecimento de outro dono;
+- OAuth Google: botões no login e nos cadastros (PLAYER/OWNER), callback e
+  mensagens de erro.
 
-Resultado: **18/18 passando nas duas execuções**.
+Resultado: **21/21 passando nas duas execuções**.
 
 ### 8.3 Teste de concorrência
 
@@ -234,6 +238,8 @@ foi verificado com DKIM e MAIL FROM e a conta obteve acesso de produção
 - Frontend React publicado no S3 e distribuído pelo CloudFront.
 - CI no GitHub Actions (testes, lint, build, validação do Terraform).
 - Deploy manual no GitHub Actions via OIDC, sem chaves de longa duração.
+- OAuth Google com secret no Secrets Manager, environment `Google OAuth` no
+  GitHub e redirect URIs no Google Cloud.
 
 ## 10. Custos
 
@@ -247,6 +253,8 @@ O ambiente pode ser destruído com `terraform destroy`.
 - App Mesh substituído por ECS Service Connect (App Mesh em descontinuação).
 - Aurora substituído por DynamoDB por custo e simplicidade.
 - Pagamentos reais fora de escopo.
+- Google OAuth em Testing: apenas os test users cadastrados no Google entram.
+- Verificação de e-mail e recuperação de senha por e-mail estão no backlog.
 - Evoluções: backups auditáveis, orçamento/alarmes de custo, testes de carga e
   observabilidade por tracing.
 

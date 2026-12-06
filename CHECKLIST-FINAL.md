@@ -52,6 +52,7 @@ Data da validação: 06/12/2026
 - [x] HTTPS nas bordas
 - [x] WAF com regras gerenciadas e rate limit
 - [x] JWT com emissor, público, expiração e `jti`
+- [x] OAuth Google (Authorization Code + PKCE, state, nonce e ID token)
 - [x] Senhas com bcrypt
 - [x] Segredos no Secrets Manager
 - [x] DynamoDB criptografado com KMS
@@ -59,8 +60,8 @@ Data da validação: 06/12/2026
 
 ## Testes
 
-- [x] 158 testes de backend passando
-- [x] 18 fluxos E2E Playwright passando na AWS (duas execuções)
+- [x] 169 testes de backend passando
+- [x] 21 fluxos E2E Playwright passando na AWS (duas execuções)
 - [x] `ruff` sem erros
 - [x] `terraform validate` OK
 - [x] Teste de concorrência (slot e vagas)
@@ -75,9 +76,10 @@ Data da validação: 06/12/2026
 - [x] Serviços ECS estáveis
 - [x] Frontend no CloudFront
 - [x] SES com domínio verificado (DKIM/MAIL FROM) e acesso de produção
+- [x] Google OAuth com environment `Google OAuth` e secret no Secrets Manager
 - [x] SNS/SQS operacionais
 - [x] Alarmes sem estado ALARM
-- [x] Documentação (`README`, `RELATORIO-FINAL`, `DEPLOY-AWS`, `docs/api-contract`)
+- [x] Documentação (`README`, `RELATORIO-FINAL`, `DEPLOY-AWS`, `docs/api-contract`, `docs/oauth.md`, `docs/BACKLOG.md`)
 
 ## Evidências
 
@@ -90,8 +92,9 @@ Data da validação: 06/12/2026
 | Fila | `jogafacil-dev-notifications` |
 | Tópico | `jogafacil-dev-events` |
 | E-mail | `no-reply@joga-facil.app.br` (SES produção) |
+| OAuth | Google OAuth (environment `Google OAuth`) |
 | State | `s3://jogafacil-terraform-state-473009223019` |
-| E2E | `frontend-react/e2e/` (18 testes) |
+| E2E | `frontend-react/e2e/` (21 testes) |
 | CI | `.github/workflows/ci.yml` |
 | Deploy | `.github/workflows/deploy.yml` |
 | E2E manual | `.github/workflows/e2e.yml` |
@@ -102,3 +105,5 @@ Data da validação: 06/12/2026
 - App Mesh substituído por Service Connect.
 - Aurora substituído por DynamoDB.
 - Pagamentos reais fora de escopo.
+- Google OAuth em Testing: apenas os test users cadastrados no Google entram.
+- Verificação de e-mail e recuperação de senha por e-mail estão no backlog.

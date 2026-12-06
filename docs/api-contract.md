@@ -13,6 +13,10 @@ IDs: `user_`, `est_`, `court_`, `match_` + 8 hex.
 | POST | `/auth/login` | público | `{email,password}` → `{token,user}` |
 | GET | `/auth/me` | autenticado | `user` |
 | PATCH | `/auth/me` | autenticado | `{name?,password?}` → `{token,token_type,user}` |
+| GET | `/auth/oauth/config` | público | `{google: boolean}` |
+| GET | `/auth/google/start?role=PLAYER|OWNER` | público | `302` para o Google |
+| GET | `/auth/google/callback` | público | `302` para `/oauth/callback` |
+| POST | `/auth/oauth/exchange` | público | `{code}` → `{token,token_type,user}` |
 | GET | `/users` | ADMIN | `[user]` |
 | PATCH | `/users/{id}/role` | ADMIN | `{role}` → `user` |
 
@@ -20,6 +24,10 @@ IDs: `user_`, `est_`, `court_`, `match_` + 8 hex.
 
 O JWT inclui `ver`. Trocar papel ou senha incrementa `token_version` e invalida
 tokens antigos (401 `Sessao expirada`).
+
+Usuários OAuth têm `provider=google` e podem existir sem senha; o login por
+senha orienta a usar o Google. E-mail local já existente gera
+`email_exists` (sem vínculo automático).
 
 Usuários de demonstração têm IDs fixos: `user_admin`, `user_owner`,
 `user_organizer`, `user_player`.

@@ -14,7 +14,7 @@ partidas, executada em infraestrutura AWS gerenciada.
 ## Funcionalidades
 
 **Jogador**
-- cadastro e login;
+- cadastro e login com e-mail/senha ou Google;
 - busca de estabelecimentos e quadras;
 - consulta de grade de horários e disponibilidade por data;
 - criação de partidas em horários livres;
@@ -25,7 +25,7 @@ partidas, executada em infraestrutura AWS gerenciada.
 - notificações por e-mail.
 
 **Dono de estabelecimento**
-- cadastro com papel `OWNER`;
+- cadastro com papel `OWNER` via e-mail/senha ou Google;
 - auto-cadastro de dono; o primeiro estabelecimento é criado no painel;
 - vários estabelecimentos e quantas quadras precisar por dono;
 - gerenciamento dos próprios estabelecimentos;
@@ -106,7 +106,7 @@ npm run build
 
 ## Testes
 
-Backend (158 testes):
+Backend (169 testes):
 
 ```bash
 cd user-service && ../.venv/bin/python -m pytest tests -q
@@ -130,11 +130,12 @@ npx playwright install chromium
 APP_URL=https://joga-facil.app.br npm run e2e
 ```
 
-E2E validado em 06/12/2026: **18/18 fluxos** cobrindo jogador (criar,
+E2E validado em 06/12/2026: **21/21 fluxos** cobrindo jogador (criar,
 entrar, sair, cancelar, minhas partidas e perfil), dono (onboarding com
 conta nova, estabelecimento, duas quadras, grade e ocupação; CRUD; criação e
 cancelamento de partidas; bloqueios de integridade), admin (papéis,
-invalidação de token e auto-proteção) e autorização.
+invalidação de token e auto-proteção), autorização e OAuth Google (botões,
+papéis e callback de erro).
 
 ## Deploy
 
@@ -160,6 +161,7 @@ CI/CD:
 - HTTPS nas bordas (CloudFront e API Gateway).
 - WAF na borda com regras gerenciadas e rate limit por IP.
 - JWT HS256 com emissor, público, expiração e `jti`.
+- OAuth Google (Authorization Code + PKCE, state, nonce e ID token validado).
 - Senhas com bcrypt.
 - Papéis `PLAYER`, `ORGANIZER`, `OWNER` e `ADMIN`.
 - Isolamento multi-tenant: dono só altera seus estabelecimentos/quadras.
@@ -190,6 +192,7 @@ CI/CD:
 - Aurora foi substituído por DynamoDB (decisão de custo e simplicidade).
 - Pagamentos reais estão fora de escopo.
 - Uma única região (`us-east-1`).
+- Google OAuth em Testing: apenas os test users cadastrados no Google entram.
 
 ## Documentação
 
@@ -198,6 +201,8 @@ CI/CD:
 - [CHECKLIST-FINAL.md](CHECKLIST-FINAL.md) — checklist de requisitos.
 - [DEPLOY-AWS.md](DEPLOY-AWS.md) — deploy e operação.
 - [docs/dns.md](docs/dns.md) — domínio, Route53, ACM e www.
+- [docs/oauth.md](docs/oauth.md) — OAuth Google, fluxo e configuração.
+- [docs/BACKLOG.md](docs/BACKLOG.md) — verificação de e-mail e recuperação de senha.
 - [docs/historico/](docs/historico/) — documentos das entregas 2, 3 e 4.
 
 A versão da Entrega 4 em Docker Compose/EC2 está preservada na tag `entrega4`.
