@@ -161,3 +161,20 @@ def test_consumir_lote_sem_mensagens_nao_deleta():
 
     assert consumir_lote(sqs, "http://fila", ses=ses) == 0
     sqs.delete_message.assert_not_called()
+
+
+def test_emails_do_evento_ignora_dominios_de_demonstracao():
+    from app.worker import emails_do_evento
+
+    assert (
+        emails_do_evento(
+            {
+                "organizer_email": "owner@jogafacil.com",
+                "player_email": "teste@example.com",
+            }
+        )
+        == []
+    )
+    assert emails_do_evento(
+        {"organizer_email": "real@gmail.com"}
+    ) == ["real@gmail.com"]

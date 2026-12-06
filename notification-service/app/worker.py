@@ -37,9 +37,16 @@ def _ses_client():
     return _ses
 
 
+DOMINIOS_IGNORADOS = ("@jogafacil.com", "@example.com")
+
+
 def emails_do_evento(dados):
     emails = {dados.get("organizer_email"), dados.get("player_email")}
-    return sorted(email for email in emails if email)
+    return sorted(
+        email
+        for email in emails
+        if email and not email.lower().endswith(DOMINIOS_IGNORADOS)
+    )
 
 
 def assunto_evento(tipo):
