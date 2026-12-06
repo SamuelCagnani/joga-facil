@@ -19,7 +19,9 @@ partidas, executada em infraestrutura AWS gerenciada.
 - consulta de grade de horários e disponibilidade por data;
 - criação de partidas em horários livres;
 - entrada e saída de partidas;
+- cancelamento da própria partida;
 - acompanhamento das próprias partidas;
+- edição de perfil (nome e senha);
 - notificações por e-mail.
 
 **Dono de estabelecimento**
@@ -27,7 +29,10 @@ partidas, executada em infraestrutura AWS gerenciada.
 - gerenciamento dos próprios estabelecimentos;
 - cadastro de quadras;
 - grade semanal de funcionamento e duração dos slots;
-- acompanhamento de ocupação.
+- acompanhamento de ocupação;
+- criação e cancelamento de partidas na própria quadra;
+- proteção contra exclusão de quadra/estabelecimento ou alteração de grade que
+  invalide reservas futuras.
 
 **Administrador**
 - listagem de usuários;
@@ -99,7 +104,7 @@ npm run build
 
 ## Testes
 
-Backend (122 testes):
+Backend (158 testes):
 
 ```bash
 cd user-service && ../.venv/bin/python -m pytest tests -q
@@ -123,8 +128,10 @@ npx playwright install chromium
 APP_URL=https://joga-facil.app.br npm run e2e
 ```
 
-E2E validado em 05/12/2026: **5/5 fluxos** (landing, login, quadras,
-disponibilidade, criação de partida e painel do dono).
+E2E validado em 06/12/2026: **17/17 fluxos** cobrindo jogador (criar,
+entrar, sair, cancelar, minhas partidas e perfil), dono (CRUD, grade,
+ocupação, criação/cancelamento e bloqueios de integridade), admin (papéis,
+invalidação de token e auto-proteção) e autorização.
 
 ## Deploy
 

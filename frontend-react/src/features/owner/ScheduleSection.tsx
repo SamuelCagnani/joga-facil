@@ -227,6 +227,7 @@ export function ScheduleSection({ courts }: { courts: Court[] }) {
               return (
                 <div
                   key={day.key}
+                  data-testid={`schedule-day-${day.key}`}
                   className="grid gap-4 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1.2fr)_170px_140px_140px_150px] lg:items-center"
                 >
                   <div className="flex items-center justify-between gap-4 lg:block">

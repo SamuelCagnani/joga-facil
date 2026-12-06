@@ -12,10 +12,14 @@ IDs: `user_`, `est_`, `court_`, `match_` + 8 hex.
 | POST | `/auth/register` | público | `{name,email,password,role?}` → `{token,user}` (role só `PLAYER` ou `OWNER`) |
 | POST | `/auth/login` | público | `{email,password}` → `{token,user}` |
 | GET | `/auth/me` | autenticado | `user` |
+| PATCH | `/auth/me` | autenticado | `{name?,password?}` → `{token,token_type,user}` |
 | GET | `/users` | ADMIN | `[user]` |
 | PATCH | `/users/{id}/role` | ADMIN | `{role}` → `user` |
 
 `user = {id,name,email,role,created_at}`.
+
+O JWT inclui `ver`. Trocar papel ou senha incrementa `token_version` e invalida
+tokens antigos (401 `Sessao expirada`).
 
 Usuários de demonstração têm IDs fixos: `user_admin`, `user_owner`,
 `user_organizer`, `user_player`.
@@ -23,7 +27,7 @@ Usuários de demonstração têm IDs fixos: `user_admin`, `user_owner`,
 ## court-service
 
 `establishment = {id,owner_id,name,address,description,courts_count,created_at}`
-`court = {id,establishment_id,establishment_name,name,address,sport,price_per_hour,created_at}`
+`court = {id,establishment_id,establishment_name,owner_id,name,address,sport,price_per_hour,created_at}`
 `schedule = {court_id,weekly:{mon..sun:{open,close,slot_minutes}|null}}`
 
 | Método | Rota | Papel |
@@ -33,14 +37,14 @@ Usuários de demonstração têm IDs fixos: `user_admin`, `user_owner`,
 | GET | `/establishments/mine` | OWNER, ADMIN |
 | GET | `/establishments/{id}` | público |
 | PATCH | `/establishments/{id}` | dono, ADMIN |
-| DELETE | `/establishments/{id}` | dono, ADMIN |
+| DELETE | `/establishments/{id}` | dono, ADMIN (409 se houver reserva futura) |
 | POST | `/courts` | dono do estabelecimento, ADMIN |
 | GET | `/courts?establishment_id=&sport=` | público |
 | GET | `/courts/{id}` | público |
 | PATCH | `/courts/{id}` | dono, ADMIN |
-| DELETE | `/courts/{id}` | dono, ADMIN |
+| DELETE | `/courts/{id}` | dono, ADMIN (409 se houver reserva futura) |
 | GET | `/courts/{id}/schedule` | público |
-| PUT | `/courts/{id}/schedule` | dono, ADMIN |
+| PUT | `/courts/{id}/schedule` | dono, ADMIN (409 se a grade invalidar reserva futura) |
 | GET | `/courts/{id}/availability?date=YYYY-MM-DD` | público |
 
 `availability = {court_id,date,slots:[{start,end,available,match_id}]}`.
@@ -52,18 +56,19 @@ dono `user_owner` com quadras de society.
 
 ## match-service
 
-`match = {id,court_id,court_name,establishment_name,title,date,start_time,end_time,max_players,price_per_player,participants_count,status,organizer_id,organizer_name,created_at}`
+`match = {id,court_id,court_name,establishment_name,court_owner_id,title,date,start_time,end_time,max_players,price_per_player,participants_count,status,organizer_id,organizer_name,created_at}`
 `participant = {user_id,name,email,joined_at}`
 `status ∈ {OPEN, FULL, CANCELLED}`
 
 | Método | Rota | Papel |
 |---|---|---|
-| POST | `/matches` | ORGANIZER, ADMIN |
+| POST | `/matches` | PLAYER, ORGANIZER, OWNER, ADMIN |
 | GET | `/matches?date=&court_id=&open=` | público |
+| GET | `/matches/mine` | autenticado |
 | GET | `/matches/{id}` | público (retorna `{match,participants}`) |
 | POST | `/matches/{id}/join` | autenticado |
 | DELETE | `/matches/{id}/participants/me` | autenticado |
-| DELETE | `/matches/{id}` | organizador, ADMIN |
+| DELETE | `/matches/{id}` | organizador, dono da quadra, ADMIN |
 | GET | `/cluster/status` | público (demo de eleição) |
 | GET | `/naming` | público (demo de nomeação) |
 
@@ -115,6 +120,6 @@ GSI1 `gsi1pk`/`gsi1sk`.
 - Base `/api`, JWT em `localStorage`.
 - Rotas: `/`, `/login`, `/cadastro`, `/cadastro-dono`, `/quadras`,
   `/quadras/:id`, `/partidas`, `/partidas/:id`, `/minhas-partidas`,
-  `/painel`, `/admin`.
+  `/perfil`, `/painel`, `/admin`.
 - Painel do dono: estabelecimentos, quadras e editor de grade semanal.
 - Tema escuro esmeralda, responsivo, cards e feedback de erro.

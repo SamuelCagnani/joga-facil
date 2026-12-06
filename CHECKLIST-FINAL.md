@@ -39,9 +39,11 @@ Data da validação: 06/12/2026
 ## Multi-tenant e autorização
 
 - [x] Dono só altera os próprios estabelecimentos/quadras
-- [x] Jogador pode criar partida e entrar em partidas
-- [x] Organizador/admin podem cancelar partidas
-- [x] Admin gerencia papéis
+- [x] Jogador pode criar, entrar, sair, cancelar a própria partida e editar o perfil
+- [x] Dono pode criar e cancelar partidas na própria quadra
+- [x] Organizador/admin/dono podem cancelar partidas conforme permissão
+- [x] Admin gerencia papéis e invalida a sessão antiga
+- [x] Exclusão de quadra/estabelecimento e alteração de grade bloqueadas com reservas futuras
 
 ## Segurança
 
@@ -55,13 +57,14 @@ Data da validação: 06/12/2026
 
 ## Testes
 
-- [x] 122 testes de backend passando
-- [x] 5 fluxos E2E Playwright passando na AWS
+- [x] 158 testes de backend passando
+- [x] 17 fluxos E2E Playwright passando na AWS (duas execuções)
 - [x] `ruff` sem erros
 - [x] `terraform validate` OK
 - [x] Teste de concorrência (slot e vagas)
 - [x] Teste de failover ao vivo
 - [x] Pipeline CI no GitHub Actions
+- [x] Workflow manual de E2E
 
 ## Deploy e operação
 
@@ -86,9 +89,10 @@ Data da validação: 06/12/2026
 | Tópico | `jogafacil-dev-events` |
 | E-mail | `no-reply@joga-facil.app.br` (SES produção) |
 | State | `s3://jogafacil-terraform-state-473009223019` |
-| E2E | `frontend-react/e2e/jogafacil.spec.ts` |
+| E2E | `frontend-react/e2e/` (17 testes) |
 | CI | `.github/workflows/ci.yml` |
 | Deploy | `.github/workflows/deploy.yml` |
+| E2E manual | `.github/workflows/e2e.yml` |
 
 ## Limitações conhecidas
 

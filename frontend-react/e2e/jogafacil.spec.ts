@@ -3,8 +3,11 @@ import {
   TEST_DATES,
   USERS,
   createMatchOnFirstFreeSlot,
+  localStorageToken,
   login,
+  matchIdFromUrl,
   openFirstCourt,
+  safeCancelMatch,
   selectDateWithFreeSlot,
 } from './helpers';
 
@@ -46,17 +49,29 @@ test.describe('Fluxos JogaFácil', () => {
     await expect(page.getByText('Segunda-feira').first()).toBeVisible();
   });
 
-  test('jogador cria partida em slot livre', async ({ page }) => {
+  test('jogador cria partida em slot livre', async ({ page, request }) => {
     await login(page, USERS.player);
     await openFirstCourt(page);
 
     const date = await selectDateWithFreeSlot(page, TEST_DATES);
     const { title, url } = await createMatchOnFirstFreeSlot(page, date);
+    const matchId = matchIdFromUrl(url);
+    const token = await localStorageToken(page);
 
-    expect(url).toMatch(/\/partidas\/match_[0-9a-f]+/);
-    await expect(page).toHaveURL(/\/partidas\/match_[0-9a-f]+/);
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(title);
-    await expect(page.getByText(/Partida criada com sucesso/i)).toBeVisible();
+    try {
+      expect(url).toMatch(/\/partidas\/match_[0-9a-f]+/);
+      await expect(page).toHaveURL(/\/partidas\/match_[0-9a-f]+/);
+      await expect(page.getByRole('heading', { level: 1 })).toContainText(
+        title,
+      );
+      await expect(
+        page.getByText(/Partida criada com sucesso/i),
+      ).toBeVisible();
+    } finally {
+      if (token && matchId) {
+        await safeCancelMatch(request, token, matchId);
+      }
+    }
   });
 
   test('login do dono e abertura do painel', async ({ page }) => {

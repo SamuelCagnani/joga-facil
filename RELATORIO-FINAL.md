@@ -142,6 +142,7 @@ demonstração de failover.
 - HTTPS nas bordas;
 - WAF com regras gerenciadas e rate limit;
 - JWT HS256 com emissor, público, expiração e `jti`;
+- `token_version`: troca de papel ou senha invalida tokens antigos;
 - bcrypt para senhas;
 - papéis `PLAYER`, `ORGANIZER`, `OWNER`, `ADMIN`;
 - autorização por dono do estabelecimento;
@@ -160,7 +161,10 @@ para erros 5xx, fila acumulada, CPU e tarefas ausentes.
 - grade semanal por quadra e disponibilidade por data;
 - criação de partidas em slots livres;
 - entrada e saída de partidas com controle de vagas;
-- cancelamento pelo organizador;
+- cancelamento pelo organizador ou pelo dono da quadra;
+- criação e cancelamento de partidas pelo dono da quadra;
+- bloqueio de exclusão e de alteração de grade que invalide reservas futuras;
+- edição de perfil (nome e senha);
 - painel do dono com estabelecimentos, quadras, grade e ocupação;
 - administração de usuários e papéis;
 - notificações por e-mail.
@@ -171,26 +175,30 @@ para erros 5xx, fila acumulada, CPU e tarefas ausentes.
 
 | Serviço | Testes |
 |---|---|
-| user-service | 25 |
-| court-service | 27 |
-| match-service | 61 |
+| user-service | 39 |
+| court-service | 41 |
+| match-service | 69 |
 | notification-service | 9 |
-| **Total backend** | **122** |
-| Frontend E2E (Playwright) | 5 |
+| **Total backend** | **158** |
+| Frontend E2E (Playwright) | 17 |
 
 Todos passando, com `ruff` sem erros e `terraform validate` OK.
 
 ### 8.2 Testes E2E no ambiente AWS
 
-Executados contra `https://joga-facil.app.br`:
+Executados contra `https://joga-facil.app.br`, em duas execuções consecutivas:
 
-1. landing carrega;
-2. login do jogador;
-3. abertura de quadra com grade e disponibilidade;
-4. criação de partida em slot livre;
-5. painel do dono.
+- jogador: login, busca, disponibilidade, criação, entrada, saída,
+  cancelamento, “Minhas partidas” e edição de perfil/senha;
+- dono: criação de estabelecimento/quadra, grade, ocupação, criação e
+  cancelamento de partidas, cancelamento de partida de jogador na própria
+  quadra, bloqueio de exclusão e de grade com reserva futura;
+- admin: filtro de usuários, troca de papel, invalidação do token antigo e
+  bloqueio de auto-rebaixamento;
+- autorização: rota protegida para anônimo, jogador não cancela partida alheia
+  e dono não altera estabelecimento de outro dono.
 
-Resultado: **5/5 passando**.
+Resultado: **17/17 passando nas duas execuções**.
 
 ### 8.3 Teste de concorrência
 
