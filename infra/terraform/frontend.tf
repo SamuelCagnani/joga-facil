@@ -35,9 +35,17 @@ resource "aws_cloudfront_function" "spa_rewrite" {
   comment = "Fallback de rotas da SPA para index.html"
   publish = true
 
-  code = <<-EOT
+  code = format(<<-EOT
     function handler(event) {
       var request = event.request;
+      var host = request.headers.host.value;
+      if (host === 'www.%s') {
+        return {
+          statusCode: 301,
+          statusDescription: 'Moved Permanently',
+          headers: { location: { value: 'https://%s' + request.uri } }
+        };
+      }
       var uri = request.uri;
       if (uri.endsWith('/') || uri.indexOf('.') !== -1) {
         return request;
@@ -46,17 +54,26 @@ resource "aws_cloudfront_function" "spa_rewrite" {
       return request;
     }
   EOT
+  , var.domain_name, var.domain_name)
 }
 
 resource "aws_cloudfront_function" "strip_api" {
   name    = "${local.name}-strip-api"
   runtime = "cloudfront-js-2.0"
-  comment = "Remove o prefixo /api antes de encaminhar ao API Gateway"
+  comment = "Redireciona www e remove o prefixo /api"
   publish = true
 
-  code = <<-EOT
+  code = format(<<-EOT
     function handler(event) {
       var request = event.request;
+      var host = request.headers.host.value;
+      if (host === 'www.%s') {
+        return {
+          statusCode: 301,
+          statusDescription: 'Moved Permanently',
+          headers: { location: { value: 'https://%s' + request.uri } }
+        };
+      }
       if (request.uri === '/api') {
         request.uri = '/';
       } else if (request.uri.indexOf('/api/') === 0) {
@@ -65,6 +82,7 @@ resource "aws_cloudfront_function" "strip_api" {
       return request;
     }
   EOT
+  , var.domain_name, var.domain_name)
 }
 
 resource "aws_cloudfront_distribution" "frontend" {
@@ -73,6 +91,7 @@ resource "aws_cloudfront_distribution" "frontend" {
   default_root_object = "index.html"
   price_class         = "PriceClass_100"
   web_acl_id          = aws_wafv2_web_acl.api.arn
+  aliases             = var.enable_custom_domain ? [var.domain_name, var.www_domain] : []
 
   origin {
     domain_name              = aws_s3_bucket.frontend.bucket_regional_domain_name
@@ -138,8 +157,22 @@ resource "aws_cloudfront_distribution" "frontend" {
     }
   }
 
-  viewer_certificate {
-    cloudfront_default_certificate = true
+  dynamic "viewer_certificate" {
+    for_each = var.enable_custom_domain ? [1] : []
+
+    content {
+      acm_certificate_arn      = aws_acm_certificate_validation.main[0].certificate_arn
+      ssl_support_method       = "sni-only"
+      minimum_protocol_version = "TLSv1.2_2021"
+    }
+  }
+
+  dynamic "viewer_certificate" {
+    for_each = var.enable_custom_domain ? [] : [1]
+
+    content {
+      cloudfront_default_certificate = true
+    }
   }
 }
 

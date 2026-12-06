@@ -57,3 +57,23 @@ output "ses_identities" {
   description = "E-mails que precisam ser verificados no SES"
   value       = [for identity in aws_ses_email_identity.emails : identity.email]
 }
+
+output "route53_nameservers" {
+  description = "Nameservers que devem ser configurados no registrador do dominio"
+  value       = aws_route53_zone.main.name_servers
+}
+
+output "acm_certificate_arn" {
+  description = "ARN do certificado ACM (apex + www)"
+  value       = aws_acm_certificate.main.arn
+}
+
+output "custom_domain_url" {
+  description = "URL HTTPS do dominio apex"
+  value       = "https://${var.domain_name}"
+}
+
+output "www_domain_url" {
+  description = "URL HTTPS do www (redireciona para o apex)"
+  value       = "https://${var.www_domain}"
+}

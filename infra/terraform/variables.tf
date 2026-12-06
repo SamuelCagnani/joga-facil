@@ -75,3 +75,21 @@ variable "match_desired_count" {
   type        = number
   default     = 1
 }
+
+variable "domain_name" {
+  description = "Dominio apex da plataforma"
+  type        = string
+  default     = "joga-facil.app.br"
+}
+
+variable "www_domain" {
+  description = "Dominio www redirecionado para o apex"
+  type        = string
+  default     = "www.joga-facil.app.br"
+}
+
+variable "enable_custom_domain" {
+  description = "Ativa ACM, aliases do CloudFront e registros Route53"
+  type        = bool
+  default     = false
+}
