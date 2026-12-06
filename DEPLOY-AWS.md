@@ -93,6 +93,23 @@ aws sesv2 get-account --query '{ProductionAccessEnabled,Details}'
 A lista `ses_emails` mantém e-mails verificados usados em testes; com produção
 habilitada, qualquer destinatário pode receber.
 
+## 7.1 E-mail de verificação e recuperação
+
+O `user-service` usa o mesmo remetente `no-reply@joga-facil.app.br` para enviar
+códigos de 6 dígitos:
+
+- verificação de e-mail no cadastro local;
+- recuperação de senha.
+
+A task do user-service recebe `SES_SENDER`; a task role já tem permissão SES.
+Códigos: hash bcrypt, validade 15 min, 5 tentativas e reenvio com cooldown de
+60 s. Contas antigas/seed e OAuth já são verificadas. Detalhes em
+[docs/email.md](docs/email.md).
+
+No E2E do onboarding do dono, configure a variable `E2E_EMAIL` com um e-mail
+real (ex.: seu Gmail com alias). O teste não lê o código; ele verifica a conta
+pelo admin.
+
 ## 8. CI/CD
 
 - `.github/workflows/ci.yml` roda em todo push/PR: testes, lint, build e
@@ -103,7 +120,7 @@ habilitada, qualquer destinatário pode receber.
   A trust policy aceita o repositório `SamuelCagnani/joga-facil` na branch
   `main` e no environment `Google OAuth`. Detalhes em
   [docs/oidc-deploy.md](docs/oidc-deploy.md).
-- `.github/workflows/e2e.yml` é manual e roda os 21 fluxos Playwright contra
+- `.github/workflows/e2e.yml` é manual e roda os 22 fluxos Playwright contra
   a URL informada.
 
 ## 8.1 Backfill de dados antigos
