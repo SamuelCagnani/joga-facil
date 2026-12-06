@@ -24,8 +24,13 @@ Ele assume uma role IAM via OpenID Connect.
       "Action": "sts:AssumeRoleWithWebIdentity",
       "Condition": {
         "StringEquals": {
-          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": "repo:SamuelCagnani@103051866/joga-facil@1393039273:ref:refs/heads/main"
+          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
+        },
+        "StringLike": {
+          "token.actions.githubusercontent.com:sub": [
+            "repo:SamuelCagnani@103051866/joga-facil@1393039273:ref:refs/heads/main",
+            "repo:SamuelCagnani@103051866/joga-facil@1393039273:environment:Google*"
+          ]
         }
       }
     }
@@ -33,8 +38,11 @@ Ele assume uma role IAM via OpenID Connect.
 }
 ```
 
-O `sub` inclui os IDs do dono e do repositório. Se o repositório for
-transferido ou renomeado, atualize esse valor.
+O `sub` inclui os IDs do dono e do repositório. O deploy usa o environment
+`Google OAuth`, então a trust policy aceita também
+`...:environment:Google*` (necessário para acessar as variáveis/secret do
+environment). Se o repositório for transferido, renomeado ou o environment for
+recriado, atualize esses valores.
 
 ## Criação
 

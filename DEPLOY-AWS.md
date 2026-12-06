@@ -100,9 +100,10 @@ habilitada, qualquer destinatário pode receber.
 - `.github/workflows/deploy.yml` é manual e usa OIDC, sem chaves de longa
   duração. O workflow assume a role:
   `arn:aws:iam::473009223019:role/jogafacil-github-deploy`.
-  A trust policy aceita apenas o repositório `SamuelCagnani/joga-facil` na
-  branch `main`. Detalhes em [docs/oidc-deploy.md](docs/oidc-deploy.md).
-- `.github/workflows/e2e.yml` é manual e roda os 17 fluxos Playwright contra
+  A trust policy aceita o repositório `SamuelCagnani/joga-facil` na branch
+  `main` e no environment `Google OAuth`. Detalhes em
+  [docs/oidc-deploy.md](docs/oidc-deploy.md).
+- `.github/workflows/e2e.yml` é manual e roda os 21 fluxos Playwright contra
   a URL informada.
 
 ## 8.1 Backfill de dados antigos
@@ -116,6 +117,21 @@ python scripts/backfill-owner.py
 O script preenche `owner_id` nas quadras e `court_owner_id` nas partidas
 criadas antes da mudança. Ele é idempotente e pode ser executado novamente sem
 efeitos colaterais.
+
+## 8.2 Google OAuth
+
+- Google Cloud: OAuth Client do tipo **Web application**;
+- Redirect URIs:
+  - `https://joga-facil.app.br/api/auth/google/callback`
+  - `http://localhost:8001/auth/google/callback` (opcional)
+- Consent screen em **Testing** com os test users.
+- GitHub environment `Google OAuth`:
+  - variable `GOOGLE_CLIENT_ID`;
+  - secret `GOOGLE_CLIENT_SECRET`.
+- O deploy passa `TF_VAR_google_client_id`/`TF_VAR_google_client_secret`.
+- O Terraform grava `jogafacil-dev/google_oauth` no Secrets Manager e injeta
+  no user-service.
+- Detalhes do fluxo em [docs/oauth.md](docs/oauth.md).
 
 ## 9. Operação
 
