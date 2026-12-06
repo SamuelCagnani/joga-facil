@@ -11,6 +11,9 @@ import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { OAuthCallbackPage } from './pages/OAuthCallbackPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { CourtsPage } from './pages/CourtsPage';
 import { CourtDetailPage } from './pages/CourtDetailPage';
 import { MatchesPage } from './pages/MatchesPage';
@@ -47,6 +50,18 @@ export default function App() {
           <Route
             path="oauth/callback"
             element={<OAuthCallbackPage />}
+          />
+          <Route
+            path="verificar-email"
+            element={<VerifyEmailPage />}
+          />
+          <Route
+            path="esqueci-senha"
+            element={<ForgotPasswordPage />}
+          />
+          <Route
+            path="redefinir-senha"
+            element={<ResetPasswordPage />}
           />
           <Route path="quadras" element={<CourtsPage />} />
           <Route path="quadras/:id" element={<CourtDetailPage />} />

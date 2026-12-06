@@ -80,13 +80,25 @@ export function RegisterPage({ role }: { role: RegisterRole }) {
 
     setSubmitting(true);
     try {
-      const newUser = await register({
+      const result = await register({
         name: name.trim(),
         email: email.trim(),
         password,
         role,
       });
-      const firstName = newUser.name.split(' ')[0];
+
+      if ('requires_verification' in result) {
+        toast.success(
+          'Conta criada. Confirme seu e-mail para ativar o acesso.',
+        );
+        navigate(
+          `/verificar-email?email=${encodeURIComponent(result.email)}`,
+          { replace: true },
+        );
+        return;
+      }
+
+      const firstName = result.name.split(' ')[0];
       toast.success(
         isOwner
           ? `Conta de dono criada. Bem-vindo, ${firstName}!`

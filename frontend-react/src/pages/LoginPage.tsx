@@ -67,6 +67,15 @@ export function LoginPage() {
         email: email.trim(),
         password,
       });
+
+      if ('requires_verification' in loggedUser) {
+        toast.info('Confirme seu e-mail para entrar.');
+        navigate(
+          `/verificar-email?email=${encodeURIComponent(loggedUser.email)}`,
+        );
+        return;
+      }
+
       const firstName = loggedUser.name.split(' ')[0];
       toast.success(`Bem-vindo de volta, ${firstName}!`);
       navigate(from || homeForRole(loggedUser.role), { replace: true });
@@ -137,6 +146,15 @@ export function LoginPage() {
             aria-invalid={Boolean(errors.password)}
           />
         </Field>
+
+        <div className="flex justify-end">
+          <Link
+            to="/esqueci-senha"
+            className="text-xs font-semibold text-emerald-400 transition hover:text-emerald-300"
+          >
+            Esqueci minha senha
+          </Link>
+        </div>
 
         <Button type="submit" fullWidth loading={submitting} size="lg">
           {submitting ? 'Entrando...' : 'Entrar'}

@@ -7,7 +7,9 @@ import type {
   CourtPayload,
   Establishment,
   EstablishmentPayload,
+  ForgotPasswordPayload,
   LoginPayload,
+  LoginResponse,
   Match,
   MatchCreatePayload,
   MatchDetail,
@@ -15,11 +17,14 @@ import type {
   OAuthConfig,
   ProfileUpdateResponse,
   RegisterPayload,
+  RegisterResponse,
   RegisterRole,
+  ResetPasswordPayload,
   Role,
   Schedule,
   UpdateProfilePayload,
   User,
+  VerifyEmailPayload,
   Weekly,
 } from '../types';
 
@@ -29,14 +34,42 @@ function encode(value: string) {
 
 export const authApi = {
   login(payload: LoginPayload) {
-    return apiRequest<AuthResponse>('/auth/login', {
+    return apiRequest<LoginResponse>('/auth/login', {
       method: 'POST',
       body: payload,
       auth: false,
     });
   },
   register(payload: RegisterPayload) {
-    return apiRequest<AuthResponse>('/auth/register', {
+    return apiRequest<RegisterResponse>('/auth/register', {
+      method: 'POST',
+      body: payload,
+      auth: false,
+    });
+  },
+  verifyEmail(payload: VerifyEmailPayload) {
+    return apiRequest<AuthResponse>('/auth/verify-email', {
+      method: 'POST',
+      body: payload,
+      auth: false,
+    });
+  },
+  resendVerification(email: string) {
+    return apiRequest<{ message: string }>('/auth/resend-verification', {
+      method: 'POST',
+      body: { email },
+      auth: false,
+    });
+  },
+  forgotPassword(payload: ForgotPasswordPayload) {
+    return apiRequest<{ message: string }>('/auth/forgot-password', {
+      method: 'POST',
+      body: payload,
+      auth: false,
+    });
+  },
+  resetPassword(payload: ResetPasswordPayload) {
+    return apiRequest<AuthResponse>('/auth/reset-password', {
       method: 'POST',
       body: payload,
       auth: false,
@@ -220,6 +253,11 @@ export const usersApi = {
     return apiRequest<User>(`/users/${encode(id)}/role`, {
       method: 'PATCH',
       body: { role },
+    });
+  },
+  verify(id: string) {
+    return apiRequest<User>(`/users/${encode(id)}/verify`, {
+      method: 'PATCH',
     });
   },
 };

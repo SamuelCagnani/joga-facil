@@ -159,12 +159,19 @@ export async function registerTestUser(
   const email = `e2e.${prefix}.${suffix}@jogafacil.com`;
   const password = `Teste@${suffix}`;
   const name = `E2E ${prefix} ${suffix}`;
-  const response = await apiRegister(request, {
-    name,
-    email,
-    password,
-    role,
+
+  const admin = await apiLogin(request, USERS.admin);
+  const criado = await request.post('/api/users', {
+    headers: authHeaders(admin.token),
+    data: { name, email, password, role },
   });
+  await expectApiStatus(
+    criado,
+    201,
+    `criação do usuário de teste ${email}`,
+  );
+
+  const response = await apiLogin(request, { email, password });
   return { ...response, email, password, name };
 }
 

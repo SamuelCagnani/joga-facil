@@ -19,6 +19,7 @@ import type {
   RegisterPayload,
   Role,
   User,
+  VerificationPending,
 } from '../types';
 
 interface AuthContextValue {
@@ -27,8 +28,8 @@ interface AuthContextValue {
   status: 'loading' | 'ready';
   isAuthenticated: boolean;
   notice: string | null;
-  login: (payload: LoginPayload) => Promise<User>;
-  register: (payload: RegisterPayload) => Promise<User>;
+  login: (payload: LoginPayload) => Promise<User | VerificationPending>;
+  register: (payload: RegisterPayload) => Promise<User | VerificationPending>;
   logout: () => void;
   updateSession: (response: AuthResponse) => User;
   refreshUser: () => Promise<void>;
@@ -138,6 +139,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (payload: LoginPayload) => {
       const response = await authApi.login(payload);
+      if ('requires_verification' in response) {
+        return response;
+      }
       return updateSession(response);
     },
     [updateSession],
@@ -146,6 +150,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = useCallback(
     async (payload: RegisterPayload) => {
       const response = await authApi.register(payload);
+      if ('requires_verification' in response) {
+        return response;
+      }
       return updateSession(response);
     },
     [updateSession],

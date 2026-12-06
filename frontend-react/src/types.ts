@@ -7,6 +7,7 @@ export interface User {
   name: string;
   email: string;
   role: Role;
+  email_verified?: boolean;
   created_at: string;
 }
 
@@ -14,6 +15,30 @@ export interface AuthResponse {
   token: string;
   token_type?: string;
   user: User;
+}
+
+export interface VerificationPending {
+  requires_verification: true;
+  email: string;
+  user?: User;
+}
+
+export type LoginResponse = AuthResponse | VerificationPending;
+export type RegisterResponse = AuthResponse | VerificationPending;
+
+export interface VerifyEmailPayload {
+  email: string;
+  code: string;
+}
+
+export interface ForgotPasswordPayload {
+  email: string;
+}
+
+export interface ResetPasswordPayload {
+  email: string;
+  code: string;
+  password: string;
 }
 
 export interface OAuthConfig {

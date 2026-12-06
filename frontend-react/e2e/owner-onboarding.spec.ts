@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 import {
+  USERS,
+  apiLogin,
+  authHeaders,
   deleteCourtViaApi,
   deleteEstablishmentViaApi,
   expectApiStatus,
@@ -55,7 +58,10 @@ test.describe('Dono — onboarding completo', () => {
   }) => {
     const suffix = uniqueSuffix();
     const ownerName = `Dono Onboarding ${suffix}`;
-    const email = `onboarding-${suffix}@example.com`;
+    const baseEmail =
+      process.env.E2E_EMAIL?.trim() || 'samuelcagnani@gmail.com';
+    const [emailLocal, emailDomain] = baseEmail.split('@');
+    const email = `${emailLocal}+owner-${suffix}@${emailDomain}`;
     const password = 'senha1234';
     const establishmentName = `Onboarding Arena ${suffix}`;
     const courtOneName = `Onboarding Quadra 1 ${suffix}`;
@@ -79,6 +85,44 @@ test.describe('Dono — onboarding completo', () => {
       .getByRole('button', { name: 'Criar conta de dono' })
       .click();
 
+    await expect(page).toHaveURL(/\/verificar-email/);
+    await expect(
+      page.getByRole('heading', { name: 'Confirme seu e-mail' }),
+    ).toBeVisible();
+    await expect(page.getByText(email)).toBeVisible();
+
+    const admin = await apiLogin(request, USERS.admin);
+    const usuarios = await request.get('/api/users', {
+      headers: authHeaders(admin.token),
+    });
+    await expectApiStatus(usuarios, 200, 'listagem de usuários (admin)');
+    const lista = (await usuarios.json()) as Array<{
+      id: string;
+      email: string;
+    }>;
+    const pendente = lista.find((usuario) => usuario.email === email);
+    expect(
+      pendente,
+      'A conta recém-criada deve aparecer para o admin.',
+    ).toBeTruthy();
+
+    const verificado = await request.patch(
+      `/api/users/${pendente!.id}/verify`,
+      { headers: authHeaders(admin.token) },
+    );
+    await expectApiStatus(
+      verificado,
+      200,
+      'verificação manual de e-mail pelo admin',
+    );
+
+    await page.goto('/login');
+    await page.locator('#login-email').fill(email);
+    await page.locator('#login-password').fill(password);
+    await page
+      .getByRole('button', { name: 'Entrar', exact: true })
+      .click();
+
     await expect(page).toHaveURL(/\/painel/);
     await expect(
       page.getByRole('heading', { name: 'Painel do dono' }),
@@ -97,7 +141,7 @@ test.describe('Dono — onboarding completo', () => {
     }
 
     const token = await localStorageToken(page);
-    expect(token, 'A conta nova deve ter um token salvo.').toBeTruthy();
+    expect(token, 'A conta verificada deve ter um token salvo.').toBeTruthy();
     state.token = token!;
 
     await page

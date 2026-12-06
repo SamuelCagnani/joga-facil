@@ -12,7 +12,7 @@ import { formatDate } from '../lib/format';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { Button } from '../components/Button';
-import { RoleBadge } from '../components/Badge';
+import { Badge, RoleBadge } from '../components/Badge';
 import { Input, Select } from '../components/Field';
 import { PageHeader } from '../components/PageHeader';
 import { UserAvatar } from '../components/UserAvatar';
@@ -29,6 +29,7 @@ export function AdminPage() {
   const [roleFilter, setRoleFilter] = useState<Role | ''>('');
   const [drafts, setDrafts] = useState<Record<string, Role>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
 
   const { data, loading, error, refetch } = useApiQuery(
     () => usersApi.list(),
@@ -94,6 +95,19 @@ export function AdminPage() {
       }));
     } finally {
       setSavingId(null);
+    }
+  };
+
+  const handleVerify = async (target: User) => {
+    setVerifyingId(target.id);
+    try {
+      await usersApi.verify(target.id);
+      toast.success(`E-mail de ${target.name} verificado.`);
+      await refetch();
+    } catch (verifyError) {
+      toast.error(getErrorMessage(verifyError));
+    } finally {
+      setVerifyingId(null);
     }
   };
 
@@ -254,6 +268,11 @@ export function AdminPage() {
                               <p className="truncate text-xs text-slate-500">
                                 {user.email}
                               </p>
+                              {user.email_verified === false ? (
+                                <Badge tone="amber" className="mt-1">
+                                  E-mail pendente
+                                </Badge>
+                              ) : null}
                             </div>
                           </div>
                         </td>
@@ -289,7 +308,18 @@ export function AdminPage() {
                           ) : null}
                         </td>
                         <td className="px-5 py-4">
-                          <div className="flex justify-end">
+                          <div className="flex justify-end gap-2">
+                            {user.email_verified === false ? (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                loading={verifyingId === user.id}
+                                disabled={saving}
+                                onClick={() => handleVerify(user)}
+                              >
+                                Verificar e-mail
+                              </Button>
+                            ) : null}
                             <Button
                               size="sm"
                               variant={changed ? 'primary' : 'outline'}
@@ -331,8 +361,11 @@ export function AdminPage() {
                         <p className="truncate text-xs text-slate-500">
                           {user.email}
                         </p>
-                        <div className="mt-2">
+                        <div className="mt-2 flex flex-wrap gap-2">
                           <RoleBadge role={user.role} />
+                          {user.email_verified === false ? (
+                            <Badge tone="amber">E-mail pendente</Badge>
+                          ) : null}
                         </div>
                       </div>
                     </div>
@@ -365,16 +398,30 @@ export function AdminPage() {
                           ))}
                         </Select>
                       </div>
-                      <Button
-                        size="md"
-                        variant={changed ? 'primary' : 'outline'}
-                        disabled={!changed || saving || isSelf}
-                        loading={saving}
-                        onClick={() => handleSave(user)}
-                        className="w-full sm:w-auto"
-                      >
-                        Salvar
-                      </Button>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        {user.email_verified === false ? (
+                          <Button
+                            size="md"
+                            variant="secondary"
+                            loading={verifyingId === user.id}
+                            disabled={saving}
+                            onClick={() => handleVerify(user)}
+                            className="w-full sm:w-auto"
+                          >
+                            Verificar
+                          </Button>
+                        ) : null}
+                        <Button
+                          size="md"
+                          variant={changed ? 'primary' : 'outline'}
+                          disabled={!changed || saving || isSelf}
+                          loading={saving}
+                          onClick={() => handleSave(user)}
+                          className="w-full sm:w-auto"
+                        >
+                          Salvar
+                        </Button>
+                      </div>
                     </div>
                     {isSelf ? (
                       <p className="mt-1.5 text-[10px] text-slate-600">
