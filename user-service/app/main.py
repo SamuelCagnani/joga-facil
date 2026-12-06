@@ -1,5 +1,7 @@
+import logging
 import os
 import secrets
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -24,13 +26,24 @@ from app.database import (
     buscar_por_id,
     contar_usuarios,
     criar_usuario,
+    incrementar_tentativas,
     listar_usuarios,
+    marcar_email_verificado,
+    redefinir_senha,
+    salvar_codigo_reset,
+    salvar_codigo_verificacao,
 )
+from app.email import enviar_email
 from app.observability import (
     MetricsMiddleware,
     configurar_logs,
     resposta_metricas,
 )
+
+CODIGO_TTL = 900
+REENVIO_INTERVALO = 60
+MAX_TENTATIVAS = 5
+logger = logging.getLogger("user-service")
 
 SEEDS = [
     ("user_admin", "ADMIN", "SEED_ADMIN_EMAIL", "SEED_ADMIN_PASSWORD"),
@@ -63,8 +76,46 @@ def _usuario_publico(usuario):
         "email": usuario["email"],
         "name": usuario["name"],
         "role": usuario["role"],
+        "email_verified": bool(usuario.get("email_verified", True)),
         "created_at": usuario["created_at"],
     }
+
+
+def _gerar_codigo():
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def _agora():
+    return int(time.time())
+
+
+def _codigo_expirado(expira_em):
+    try:
+        return int(expira_em or 0) < _agora()
+    except (TypeError, ValueError):
+        return True
+
+
+def _enviar_codigo(destinatario, codigo, tipo):
+    if tipo == "verificacao":
+        assunto = "Confirme seu e-mail no JogaFacil"
+        corpo = (
+            "Recebemos seu cadastro no JogaFacil.\n\n"
+            f"Seu codigo de verificacao e {codigo}.\n"
+            "Ele expira em 15 minutos.\n"
+        )
+    else:
+        assunto = "Recuperacao de senha - JogaFacil"
+        corpo = (
+            "Recebemos um pedido de recuperacao de senha.\n\n"
+            f"Seu codigo de recuperacao e {codigo}.\n"
+            "Ele expira em 15 minutos. Se nao foi voce, ignore este e-mail.\n"
+        )
+
+    try:
+        enviar_email(destinatario, assunto, corpo)
+    except Exception:
+        logger.exception("falha ao enviar e-mail para %s", destinatario)
 
 
 def _validar_senha(senha):
@@ -117,6 +168,28 @@ class PerfilIn(BaseModel):
 
 class OAuthExchangeIn(BaseModel):
     code: str
+
+
+class VerifyEmailIn(BaseModel):
+    email: EmailStr
+    code: str
+
+
+class ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordIn(BaseModel):
+    email: EmailStr
+    code: str
+    password: str
+
+
+class AdminUserIn(BaseModel):
+    name: str
+    email: EmailStr
+    password: str
+    role: str
 
 
 def criar_app(jwt_secret=None):
@@ -209,10 +282,26 @@ def criar_app(jwt_secret=None):
                 body.name,
                 hash_senha(body.password),
                 papel,
+                email_verified=False,
             )
         except EmailJaExiste:
             raise HTTPException(409, "Email ja cadastrado")
-        return _resposta_autenticacao(usuario)
+
+        codigo = _gerar_codigo()
+        agora = _agora()
+        salvar_codigo_verificacao(
+            usuario["id"],
+            hash_senha(codigo),
+            agora + CODIGO_TTL,
+            agora,
+        )
+        _enviar_codigo(usuario["email"], codigo, "verificacao")
+
+        return {
+            "requires_verification": True,
+            "email": usuario["email"],
+            "user": _usuario_publico(usuario),
+        }
 
     @app.post("/auth/login")
     def login(body: LoginIn):
@@ -225,6 +314,11 @@ def criar_app(jwt_secret=None):
             )
         if not verificar_senha(body.password, usuario["password_hash"]):
             raise HTTPException(401, "Email ou senha invalidos")
+        if not usuario.get("email_verified", True):
+            return {
+                "requires_verification": True,
+                "email": usuario["email"],
+            }
         return _resposta_autenticacao(usuario)
 
     @app.get("/auth/me")
@@ -323,9 +417,146 @@ def criar_app(jwt_secret=None):
             raise HTTPException(400, "Codigo invalido ou expirado")
         return _resposta_autenticacao(usuario)
 
+    @app.post("/auth/verify-email")
+    def verificar_email(body: VerifyEmailIn):
+        usuario = buscar_por_email(body.email)
+        if usuario is None:
+            raise HTTPException(400, "Codigo invalido ou expirado")
+        if usuario.get("email_verified", True):
+            raise HTTPException(400, "Email ja verificado")
+        if int(usuario.get("verification_attempts", 0)) >= MAX_TENTATIVAS:
+            raise HTTPException(429, "Muitas tentativas; reenvie o codigo")
+        if _codigo_expirado(usuario.get("verification_expires_at")):
+            raise HTTPException(400, "Codigo expirado; reenvie o codigo")
+
+        if not verificar_senha(
+            body.code,
+            usuario.get("verification_code_hash") or "",
+        ):
+            incrementar_tentativas(
+                usuario["id"],
+                "verification_attempts",
+            )
+            raise HTTPException(400, "Codigo invalido")
+
+        atualizado = marcar_email_verificado(usuario["id"])
+        if atualizado is None:
+            raise HTTPException(400, "Nao foi possivel verificar")
+        return _resposta_autenticacao(atualizado)
+
+    @app.post("/auth/resend-verification", status_code=202)
+    def reenviar_verificacao(body: ForgotPasswordIn):
+        usuario = buscar_por_email(body.email)
+        if usuario is not None and not usuario.get(
+            "email_verified", True
+        ):
+            agora = _agora()
+            enviado = int(usuario.get("verification_sent_at", 0) or 0)
+            if agora - enviado >= REENVIO_INTERVALO:
+                codigo = _gerar_codigo()
+                salvar_codigo_verificacao(
+                    usuario["id"],
+                    hash_senha(codigo),
+                    agora + CODIGO_TTL,
+                    agora,
+                )
+                _enviar_codigo(
+                    usuario["email"],
+                    codigo,
+                    "verificacao",
+                )
+
+        return {
+            "message": (
+                "Se o email existir e estiver pendente, enviamos um "
+                "novo codigo."
+            )
+        }
+
+    @app.post("/auth/forgot-password", status_code=202)
+    def esquecer_senha(body: ForgotPasswordIn):
+        usuario = buscar_por_email(body.email)
+        if usuario is not None:
+            agora = _agora()
+            enviado = int(usuario.get("reset_sent_at", 0) or 0)
+            if agora - enviado >= REENVIO_INTERVALO:
+                codigo = _gerar_codigo()
+                salvar_codigo_reset(
+                    usuario["id"],
+                    hash_senha(codigo),
+                    agora + CODIGO_TTL,
+                    agora,
+                )
+                _enviar_codigo(usuario["email"], codigo, "reset")
+
+        return {
+            "message": (
+                "Se o email existir, enviamos um codigo de recuperacao."
+            )
+        }
+
+    @app.post("/auth/reset-password")
+    def redefinir_senha_usuario(body: ResetPasswordIn):
+        usuario = buscar_por_email(body.email)
+        if usuario is None:
+            raise HTTPException(400, "Codigo invalido ou expirado")
+        if int(usuario.get("reset_attempts", 0)) >= MAX_TENTATIVAS:
+            raise HTTPException(429, "Muitas tentativas; reenvie o codigo")
+        if _codigo_expirado(usuario.get("reset_expires_at")):
+            raise HTTPException(400, "Codigo expirado; reenvie o codigo")
+
+        if not verificar_senha(
+            body.code,
+            usuario.get("reset_code_hash") or "",
+        ):
+            incrementar_tentativas(usuario["id"], "reset_attempts")
+            raise HTTPException(400, "Codigo invalido")
+
+        _validar_senha(body.password)
+        atualizado = redefinir_senha(
+            usuario["id"],
+            hash_senha(body.password),
+        )
+        if atualizado is None:
+            raise HTTPException(400, "Nao foi possivel redefinir")
+        return _resposta_autenticacao(atualizado)
+
     @app.get("/users")
     def usuarios(usuario=Depends(exigir_admin)):
         return [_usuario_publico(item) for item in listar_usuarios()]
+
+    @app.post("/users", status_code=201)
+    def criar_usuario_admin(
+        body: AdminUserIn,
+        usuario=Depends(exigir_admin),
+    ):
+        _validar_senha(body.password)
+        papel = body.role.upper()
+        if papel not in PAPEIS:
+            raise HTTPException(400, "Papel invalido")
+
+        try:
+            novo = criar_usuario(
+                body.email,
+                body.name,
+                hash_senha(body.password),
+                papel,
+                email_verified=True,
+            )
+        except EmailJaExiste:
+            raise HTTPException(409, "Email ja cadastrado")
+
+        return _usuario_publico(novo)
+
+    @app.patch("/users/{user_id}/verify")
+    def verificar_usuario(
+        user_id: str,
+        usuario=Depends(exigir_admin),
+    ):
+        atualizado = marcar_email_verificado(user_id)
+        if atualizado is None:
+            raise HTTPException(404, "Usuario nao encontrado")
+        return _usuario_publico(atualizado)
 
     @app.patch("/users/{user_id}/role")
     def alterar_papel(

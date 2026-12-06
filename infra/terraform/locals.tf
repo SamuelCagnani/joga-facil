@@ -31,6 +31,7 @@ locals {
         { name = "OAUTH_REDIRECT_URI", value = "https://${var.domain_name}/api/auth/google/callback" },
         { name = "FRONTEND_URL", value = "https://${var.domain_name}" },
         { name = "OAUTH_COOKIE_SECURE", value = "true" },
+        { name = "SES_SENDER", value = local.ses_sender },
         { name = "SEED_ADMIN_EMAIL", value = "admin@jogafacil.com" },
         { name = "SEED_ADMIN_PASSWORD", value = "admin1234" },
         { name = "SEED_OWNER_EMAIL", value = "owner@jogafacil.com" },

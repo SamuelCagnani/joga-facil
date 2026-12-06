@@ -35,3 +35,4 @@ jobs:
       - run: npm run e2e
         env:
           APP_URL: ${{ inputs.app_url }}
+          E2E_EMAIL: ${{ vars.E2E_EMAIL }}

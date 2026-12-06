@@ -1,4 +1,7 @@
+import re
+
 import pytest
+from app import main as app_main
 from app.main import criar_app
 from fastapi.testclient import TestClient
 
@@ -15,6 +18,23 @@ def cliente(monkeypatch):
     app = criar_app(jwt_secret=SEGREDO)
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture(autouse=True)
+def emails(monkeypatch):
+    enviados = []
+
+    def fake(destinatario, assunto, corpo):
+        enviados.append(
+            {
+                "destinatario": destinatario,
+                "assunto": assunto,
+                "corpo": corpo,
+            }
+        )
+
+    monkeypatch.setattr(app_main, "enviar_email", fake)
+    return enviados
 
 
 def _registrar(cliente, email="ana@teste.com", senha="senha1234", role=None):
@@ -35,22 +55,74 @@ def _headers(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_registro_e_login(cliente):
+def _codigo(emails, destinatario="ana@teste.com"):
+    for enviado in reversed(emails):
+        if enviado["destinatario"] != destinatario:
+            continue
+        encontrado = re.search(r"\b\d{6}\b", enviado["corpo"])
+        if encontrado:
+            return encontrado.group(0)
+    raise AssertionError("codigo nao encontrado no e-mail")
+
+
+def _criar_verificado(
+    cliente,
+    email="ana@teste.com",
+    senha="senha1234",
+    role="PLAYER",
+):
+    admin = _login(cliente, ADMIN_EMAIL, ADMIN_SENHA)
+    assert admin.status_code == 200
+
+    criado = cliente.post(
+        "/users",
+        json={
+            "name": "Ana",
+            "email": email,
+            "password": senha,
+            "role": role,
+        },
+        headers=_headers(admin.json()["token"]),
+    )
+    assert criado.status_code == 201, criado.text
+
+    login = _login(cliente, email, senha)
+    assert login.status_code == 200, login.text
+    return login.json()
+
+
+def test_registro_e_login(cliente, emails):
     registro = _registrar(cliente)
 
     assert registro.status_code == 201
     dados = registro.json()
+    assert dados["requires_verification"] is True
+    assert "token" not in dados
     assert dados["user"]["role"] == "PLAYER"
+    assert dados["user"]["email_verified"] is False
     assert "password" not in dados["user"]
     assert "password_hash" not in dados["user"]
 
-    meu_usuario = cliente.get(
-        "/auth/me",
-        headers=_headers(dados["token"]),
+    pendente = _login(cliente, "ana@teste.com", "senha1234")
+
+    assert pendente.status_code == 200
+    assert pendente.json()["requires_verification"] is True
+    assert "token" not in pendente.json()
+
+    codigo = _codigo(emails)
+    verificacao = cliente.post(
+        "/auth/verify-email",
+        json={"email": "ana@teste.com", "code": codigo},
     )
+
+    assert verificacao.status_code == 200
+    token = verificacao.json()["token"]
+
+    meu_usuario = cliente.get("/auth/me", headers=_headers(token))
 
     assert meu_usuario.status_code == 200
     assert meu_usuario.json()["email"] == "ana@teste.com"
+    assert meu_usuario.json()["email_verified"] is True
 
     login = _login(cliente, "ana@teste.com", "senha1234")
 
@@ -58,9 +130,129 @@ def test_registro_e_login(cliente):
     assert login.json()["token"]
 
 
+def test_codigo_errado_e_expira(cliente, emails, monkeypatch):
+    _registrar(cliente)
+
+    errado = cliente.post(
+        "/auth/verify-email",
+        json={"email": "ana@teste.com", "code": "000000"},
+    )
+
+    assert errado.status_code == 400
+
+    monkeypatch.setattr(app_main, "CODIGO_TTL", -1)
+    monkeypatch.setattr(app_main, "REENVIO_INTERVALO", 0)
+    reenvio = cliente.post(
+        "/auth/resend-verification",
+        json={"email": "ana@teste.com"},
+    )
+    assert reenvio.status_code == 202
+
+    codigo = _codigo(emails)
+    expirado = cliente.post(
+        "/auth/verify-email",
+        json={"email": "ana@teste.com", "code": codigo},
+    )
+    assert expirado.status_code == 400
+    assert "expirado" in expirado.json()["detail"].lower()
+
+
+def test_resend_tem_cooldown(cliente, emails, monkeypatch):
+    _registrar(cliente)
+    assert len(emails) == 1
+
+    cliente.post(
+        "/auth/resend-verification",
+        json={"email": "ana@teste.com"},
+    )
+    assert len(emails) == 1
+
+    monkeypatch.setattr(app_main, "REENVIO_INTERVALO", 0)
+    cliente.post(
+        "/auth/resend-verification",
+        json={"email": "ana@teste.com"},
+    )
+    assert len(emails) == 2
+
+
+def test_forgot_e_reset_senha(cliente, emails):
+    login = _criar_verificado(cliente)
+    token_antigo = login["token"]
+
+    forgot = cliente.post(
+        "/auth/forgot-password",
+        json={"email": "ana@teste.com"},
+    )
+    assert forgot.status_code == 202
+
+    codigo = _codigo(emails)
+    reset = cliente.post(
+        "/auth/reset-password",
+        json={
+            "email": "ana@teste.com",
+            "code": codigo,
+            "password": "nova-senha123",
+        },
+    )
+
+    assert reset.status_code == 200
+    token_novo = reset.json()["token"]
+    assert reset.json()["user"]["email_verified"] is True
+
+    assert _login(cliente, "ana@teste.com", "senha1234").status_code == 401
+    assert _login(cliente, "ana@teste.com", "nova-senha123").status_code == 200
+    assert cliente.get(
+        "/auth/me", headers=_headers(token_antigo)
+    ).status_code == 401
+    assert cliente.get(
+        "/auth/me", headers=_headers(token_novo)
+    ).status_code == 200
+
+
+def test_forgot_email_desconhecido_retorna_202_sem_email(cliente, emails):
+    resposta = cliente.post(
+        "/auth/forgot-password",
+        json={"email": "ninguem@teste.com"},
+    )
+
+    assert resposta.status_code == 202
+    assert emails == []
+
+
+def test_admin_cria_verificado_e_verifica_pendente(cliente):
+    admin = _login(cliente, ADMIN_EMAIL, ADMIN_SENHA).json()["token"]
+    headers = _headers(admin)
+
+    criado = cliente.post(
+        "/users",
+        json={
+            "name": "Bia",
+            "email": "bia@teste.com",
+            "password": "senha1234",
+            "role": "ORGANIZER",
+        },
+        headers=headers,
+    )
+    assert criado.status_code == 201
+    assert criado.json()["email_verified"] is True
+    assert _login(cliente, "bia@teste.com", "senha1234").status_code == 200
+
+    pendente = _registrar(cliente, email="carla@teste.com")
+    assert pendente.status_code == 201
+    usuario_id = pendente.json()["user"]["id"]
+
+    verificado = cliente.patch(
+        f"/users/{usuario_id}/verify",
+        headers=headers,
+    )
+    assert verificado.status_code == 200
+    assert verificado.json()["email_verified"] is True
+    assert _login(cliente, "carla@teste.com", "senha1234").status_code == 200
+
+
 def test_editar_nome_do_proprio_perfil(cliente):
-    registro = _registrar(cliente)
-    token_antigo = registro.json()["token"]
+    login = _criar_verificado(cliente)
+    token_antigo = login["token"]
 
     resposta = cliente.patch(
         "/auth/me",
@@ -87,8 +279,8 @@ def test_editar_nome_do_proprio_perfil(cliente):
 
 
 def test_trocar_senha_invalida_token_antigo(cliente):
-    registro = _registrar(cliente)
-    token_antigo = registro.json()["token"]
+    login = _criar_verificado(cliente)
+    token_antigo = login["token"]
 
     troca = cliente.patch(
         "/auth/me",
@@ -113,9 +305,9 @@ def test_trocar_senha_invalida_token_antigo(cliente):
 
 
 def test_token_antigo_invalido_apos_troca_de_papel(cliente):
-    registro = _registrar(cliente)
-    usuario_id = registro.json()["user"]["id"]
-    token_antigo = registro.json()["token"]
+    login = _criar_verificado(cliente)
+    usuario_id = login["user"]["id"]
+    token_antigo = login["token"]
 
     login_admin = _login(cliente, ADMIN_EMAIL, ADMIN_SENHA)
     alteracao = cliente.patch(
@@ -146,7 +338,7 @@ def test_token_antigo_invalido_apos_troca_de_papel(cliente):
 
 @pytest.mark.parametrize("corpo", [{}, {"name": None}, {"name": "   "}])
 def test_patch_me_exige_nome_valido(cliente, corpo):
-    token = _registrar(cliente).json()["token"]
+    token = _criar_verificado(cliente)["token"]
 
     resposta = cliente.patch(
         "/auth/me",
@@ -159,7 +351,7 @@ def test_patch_me_exige_nome_valido(cliente, corpo):
 
 @pytest.mark.parametrize("senha", ["1234567", "a" * 73])
 def test_patch_me_valida_senha(cliente, senha):
-    token = _registrar(cliente).json()["token"]
+    token = _criar_verificado(cliente)["token"]
 
     resposta = cliente.patch(
         "/auth/me",
@@ -200,9 +392,9 @@ def test_me_sem_token_retorna_401(cliente):
 
 
 def test_listar_usuarios_exige_admin(cliente):
-    registro = _registrar(cliente)
+    login = _criar_verificado(cliente)
 
-    resposta = cliente.get("/users", headers=_headers(registro.json()["token"]))
+    resposta = cliente.get("/users", headers=_headers(login["token"]))
 
     assert resposta.status_code == 403
 

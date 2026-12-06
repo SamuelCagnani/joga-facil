@@ -44,7 +44,7 @@ def _limpar(item):
     return dados
 
 
-def criar_usuario(email, name, password_hash, role, user_id=None):
+def criar_usuario(email, name, password_hash, role, user_id=None, email_verified=True):
     email = _normalizar_email(email)
     if buscar_por_email(email) is not None:
         raise EmailJaExiste("email ja cadastrado")
@@ -56,6 +56,7 @@ def criar_usuario(email, name, password_hash, role, user_id=None):
         "name": name.strip(),
         "password_hash": password_hash,
         "role": role,
+        "email_verified": email_verified,
         "token_version": 0,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -206,6 +207,7 @@ def criar_usuario_oauth(email, name, role, provider_subject):
         "role": role,
         "provider": "google",
         "provider_subject": provider_subject,
+        "email_verified": True,
         "token_version": 0,
         "created_at": criado_em,
     }
@@ -245,3 +247,108 @@ def criar_usuario_oauth(email, name, role, provider_subject):
     )
 
     return _limpar(item)
+
+
+def salvar_codigo_verificacao(user_id, code_hash, expires_at, sent_at):
+    resposta = obter_tabela().update_item(
+        Key={"PK": f"USER#{user_id}", "SK": "PROFILE"},
+        UpdateExpression=(
+            "SET verification_code_hash = :hash, "
+            "verification_expires_at = :exp, "
+            "verification_attempts = :zero, "
+            "verification_sent_at = :sent"
+        ),
+        ExpressionAttributeValues={
+            ":hash": code_hash,
+            ":exp": int(expires_at),
+            ":zero": 0,
+            ":sent": int(sent_at),
+        },
+        ConditionExpression="attribute_exists(PK)",
+        ReturnValues="ALL_NEW",
+    )
+    return _limpar(resposta["Attributes"])
+
+
+def salvar_codigo_reset(user_id, code_hash, expires_at, sent_at):
+    resposta = obter_tabela().update_item(
+        Key={"PK": f"USER#{user_id}", "SK": "PROFILE"},
+        UpdateExpression=(
+            "SET reset_code_hash = :hash, "
+            "reset_expires_at = :exp, "
+            "reset_attempts = :zero, "
+            "reset_sent_at = :sent"
+        ),
+        ExpressionAttributeValues={
+            ":hash": code_hash,
+            ":exp": int(expires_at),
+            ":zero": 0,
+            ":sent": int(sent_at),
+        },
+        ConditionExpression="attribute_exists(PK)",
+        ReturnValues="ALL_NEW",
+    )
+    return _limpar(resposta["Attributes"])
+
+
+def incrementar_tentativas(user_id, campo):
+    if campo not in ("verification_attempts", "reset_attempts"):
+        raise ValueError("campo invalido")
+
+    resposta = obter_tabela().update_item(
+        Key={"PK": f"USER#{user_id}", "SK": "PROFILE"},
+        UpdateExpression=f"ADD {campo} :um",
+        ExpressionAttributeValues={":um": 1},
+        ConditionExpression="attribute_exists(PK)",
+        ReturnValues="ALL_NEW",
+    )
+    return _limpar(resposta["Attributes"])
+
+
+def marcar_email_verificado(user_id):
+    try:
+        resposta = obter_tabela().update_item(
+            Key={"PK": f"USER#{user_id}", "SK": "PROFILE"},
+            UpdateExpression=(
+                "SET email_verified = :true "
+                "REMOVE verification_code_hash, verification_expires_at, "
+                "verification_attempts, verification_sent_at"
+            ),
+            ExpressionAttributeValues={":true": True},
+            ConditionExpression="attribute_exists(PK)",
+            ReturnValues="ALL_NEW",
+        )
+    except ClientError as erro:
+        if erro.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return None
+        raise
+
+    return _limpar(resposta["Attributes"])
+
+
+def redefinir_senha(user_id, password_hash):
+    try:
+        resposta = obter_tabela().update_item(
+            Key={"PK": f"USER#{user_id}", "SK": "PROFILE"},
+            UpdateExpression=(
+                "SET password_hash = :hash, email_verified = :true "
+                "ADD token_version :um "
+                "REMOVE reset_code_hash, reset_expires_at, reset_attempts, "
+                "reset_sent_at, verification_code_hash, "
+                "verification_expires_at, verification_attempts, "
+                "verification_sent_at"
+            ),
+            ExpressionAttributeValues={
+                ":hash": password_hash,
+                ":true": True,
+                ":um": 1,
+            },
+            ConditionExpression="attribute_exists(PK)",
+            ReturnValues="ALL_NEW",
+        )
+    except ClientError as erro:
+        if erro.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return None
+        raise
+
+    return _limpar(resposta["Attributes"])
