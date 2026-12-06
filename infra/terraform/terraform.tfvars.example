@@ -11,7 +11,7 @@ alarm_email = "samuelcagnani@gmail.com"
 
 image_tag = "latest"
 
-# Dominio. Deixe enable_custom_domain = false ate trocar os NS no registrador.
+# Dominio ativo no Route53/CloudFront.
 domain_name          = "joga-facil.app.br"
 www_domain           = "www.joga-facil.app.br"
-enable_custom_domain = false
+enable_custom_domain = true

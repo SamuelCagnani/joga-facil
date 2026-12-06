@@ -91,5 +91,5 @@ variable "www_domain" {
 variable "enable_custom_domain" {
   description = "Ativa ACM, aliases do CloudFront e registros Route53"
   type        = bool
-  default     = false
+  default     = true
 }
