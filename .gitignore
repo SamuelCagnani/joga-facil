@@ -5,7 +5,3 @@ __pycache__/
 .ruff_cache/
 .env
 secrets/
-data/
-certbot/
-
-frontend/nginx-ssl.conf
