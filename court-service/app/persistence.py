@@ -137,6 +137,7 @@ def criar_quadra(estabelecimento, name, sport, price_per_hour):
         "gsi1sk": f"COURT#{court_id}",
         "id": court_id,
         "establishment_id": estabelecimento["id"],
+        "owner_id": estabelecimento["owner_id"],
         "establishment_name": estabelecimento["name"],
         "address": estabelecimento["address"],
         "name": name.strip(),
@@ -236,3 +237,20 @@ def buscar_slot(court_id, date, start):
         Key={"PK": f"COURT#{court_id}", "SK": f"SLOT#{date}#{start}"}
     )
     return resposta.get("Item")
+
+
+def listar_slots_futuros(court_id):
+    hoje = datetime.now(timezone.utc).date().isoformat()
+    tabela = obter_tabela()
+    parametros = {
+        "KeyConditionExpression": Key("PK").eq(f"COURT#{court_id}")
+        & Key("SK").gte(f"SLOT#{hoje}"),
+    }
+    itens = []
+    while True:
+        resposta = tabela.query(**parametros)
+        itens.extend(resposta.get("Items", []))
+        if "LastEvaluatedKey" not in resposta:
+            break
+        parametros["ExclusiveStartKey"] = resposta["LastEvaluatedKey"]
+    return itens

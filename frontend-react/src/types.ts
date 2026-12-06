@@ -48,6 +48,7 @@ export interface Court {
   id: string;
   establishment_id: string;
   establishment_name: string;
+  owner_id?: string;
   name: string;
   address: string;
   sport: string;
@@ -96,6 +97,7 @@ export interface Match {
   id: string;
   court_id: string;
   court_name: string;
+  court_owner_id?: string | null;
   establishment_name: string;
   title: string;
   date: string;
@@ -118,6 +120,17 @@ export interface MatchCreatePayload {
   end_time: string;
   max_players: number;
   price_per_player: number;
+}
+
+export interface UpdateProfilePayload {
+  name?: string;
+  password?: string;
+}
+
+export interface ProfileUpdateResponse {
+  token: string;
+  token_type?: string;
+  user: User;
 }
 
 export interface Participant {

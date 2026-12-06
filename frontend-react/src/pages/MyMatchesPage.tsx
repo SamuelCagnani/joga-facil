@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, CalendarDays, RefreshCw } from 'lucide-react';
-import type { MatchDetail } from '../types';
+import { CalendarDays, RefreshCw } from 'lucide-react';
+import type { Match } from '../types';
 import { matchesApi } from '../lib/services';
 import { useApiQuery } from '../hooks/useApiQuery';
 import { matchTimestamp } from '../lib/format';
@@ -23,69 +23,28 @@ export function MyMatchesPage() {
   const { data, loading, error, refetch } = useApiQuery(
     async () => {
       if (!userId) {
-        return { upcoming: [], past: [], failed: 0 };
+        return { upcoming: [], past: [] };
       }
 
-      const matches = await matchesApi.list();
-      const results = await Promise.all(
-        matches.map(async (match) => {
-          try {
-            const detail = await matchesApi.get(match.id);
-            return { detail };
-          } catch (detailError) {
-            return { error: detailError };
-          }
-        }),
-      );
-
-      const details: MatchDetail[] = [];
-      let failed = 0;
-      let firstError: unknown = null;
-
-      results.forEach((result) => {
-        if ('detail' in result && result.detail) {
-          details.push(result.detail);
-        } else {
-          failed += 1;
-          if (!firstError && 'error' in result) {
-            firstError = result.error;
-          }
-        }
-      });
-
-      if (matches.length > 0 && details.length === 0 && firstError) {
-        throw firstError;
-      }
-
-      const mine = details.filter(
-        (detail) =>
-          detail.match.organizer_id === userId ||
-          detail.participants.some(
-            (participant) => participant.user_id === userId,
-          ),
-      );
-
+      const matches = await matchesApi.mine();
       const now = Date.now();
-      const upcoming = mine
-        .filter((detail) => matchTimestamp(detail.match) >= now)
-        .sort(
-          (a, b) => matchTimestamp(a.match) - matchTimestamp(b.match),
-        );
-      const past = mine
-        .filter((detail) => matchTimestamp(detail.match) < now)
-        .sort(
-          (a, b) => matchTimestamp(b.match) - matchTimestamp(a.match),
-        );
 
-      return { upcoming, past, failed };
+      const upcoming = matches
+        .filter((match) => matchTimestamp(match) >= now)
+        .sort((a, b) => matchTimestamp(a) - matchTimestamp(b));
+      const past = matches
+        .filter((match) => matchTimestamp(match) < now)
+        .sort((a, b) => matchTimestamp(b) - matchTimestamp(a));
+
+      return { upcoming, past };
     },
     [userId],
     { enabled: Boolean(userId) },
   );
 
   const tagFor = useMemo(() => {
-    return (detail: MatchDetail) =>
-      detail.match.organizer_id === userId ? (
+    return (match: Match) =>
+      match.organizer_id === userId ? (
         <Badge tone="violet">Organizando</Badge>
       ) : (
         <Badge tone="emerald">Participando</Badge>
@@ -128,22 +87,6 @@ export function MyMatchesPage() {
         </div>
       ) : data && data.upcoming.length + data.past.length > 0 ? (
         <div className="mt-8 space-y-12">
-          {data.failed > 0 ? (
-            <div className="flex items-start gap-3 rounded-2xl border border-amber-400/20 bg-amber-500/10 px-4 py-3.5 text-sm text-amber-200">
-              <AlertTriangle
-                className="mt-0.5 h-4 w-4 shrink-0"
-                aria-hidden="true"
-              />
-              <p>
-                {data.failed}{' '}
-                {data.failed === 1
-                  ? 'partida não pôde ser carregada'
-                  : 'partidas não puderam ser carregadas'}
-                . Tente atualizar novamente em instantes.
-              </p>
-            </div>
-          ) : null}
-
           <section>
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -161,12 +104,12 @@ export function MyMatchesPage() {
             </div>
 
             {data.upcoming.length > 0 ? (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {data.upcoming.map((detail) => (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {data.upcoming.map((match) => (
                   <MatchCard
-                    key={detail.match.id}
-                    match={detail.match}
-                    tag={tagFor(detail)}
+                    key={match.id}
+                    match={match}
+                    tag={tagFor(match)}
                   />
                 ))}
               </div>
@@ -204,12 +147,12 @@ export function MyMatchesPage() {
                   {data.past.length === 1 ? 'partida' : 'partidas'}
                 </span>
               </div>
-              <div className="grid gap-4 opacity-80 sm:grid-cols-2 lg:grid-cols-3">
-                {data.past.map((detail) => (
+              <div className="grid grid-cols-1 gap-4 opacity-80 sm:grid-cols-2 lg:grid-cols-3">
+                {data.past.map((match) => (
                   <MatchCard
-                    key={detail.match.id}
-                    match={detail.match}
-                    tag={tagFor(detail)}
+                    key={match.id}
+                    match={match}
+                    tag={tagFor(match)}
                   />
                 ))}
               </div>

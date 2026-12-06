@@ -429,7 +429,7 @@ export function CourtsSection({
         title="Excluir quadra?"
         description={
           deleting
-            ? `A quadra “${deleting.name}” será removida. Reservas existentes podem impedir a exclusão.`
+            ? `A quadra “${deleting.name}” será removida. A exclusão será bloqueada se houver reservas futuras; cancele essas partidas antes de continuar.`
             : ''
         }
         confirmLabel="Excluir"

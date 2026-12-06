@@ -14,6 +14,7 @@ import {
   MapPin,
   Menu,
   ShieldCheck,
+  UserCog,
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -134,6 +135,14 @@ export function Layout() {
                       </span>
                     </span>
                   </Link>
+                  <Link
+                    to="/perfil"
+                    className="rounded-lg p-2 text-slate-400 transition hover:bg-white/5 hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50"
+                    aria-label="Meu perfil"
+                    title="Meu perfil"
+                  >
+                    <UserCog className="h-4 w-4" aria-hidden="true" />
+                  </Link>
                   <button
                     type="button"
                     onClick={handleLogout}
@@ -221,6 +230,13 @@ export function Layout() {
                         </p>
                       </div>
                     </div>
+                    <Link
+                      to="/perfil"
+                      className={buttonClasses('outline', 'sm', 'w-full')}
+                    >
+                      <UserCog className="h-4 w-4" aria-hidden="true" />
+                      Meu perfil
+                    </Link>
                     <button
                       type="button"
                       onClick={handleLogout}

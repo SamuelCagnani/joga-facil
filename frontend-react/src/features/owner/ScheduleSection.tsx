@@ -3,7 +3,7 @@ import { CalendarClock, RefreshCw, Save } from 'lucide-react';
 import type { Court, Weekday, Weekly, WeeklyDay } from '../../types';
 import { courtsApi } from '../../lib/services';
 import { useApiQuery } from '../../hooks/useApiQuery';
-import { getErrorMessage } from '../../lib/api';
+import { ApiError, getErrorMessage } from '../../lib/api';
 import {
   WEEKDAYS,
   SLOT_DURATION_OPTIONS,
@@ -133,7 +133,11 @@ export function ScheduleSection({ courts }: { courts: Court[] }) {
       toast.success('Grade semanal salva.');
       await refetch();
     } catch (saveError) {
-      setFormError(getErrorMessage(saveError));
+      const message = getErrorMessage(saveError);
+      setFormError(message);
+      if (saveError instanceof ApiError && saveError.status === 409) {
+        toast.error(message);
+      }
     } finally {
       setSaving(false);
     }
@@ -321,8 +325,9 @@ export function ScheduleSection({ courts }: { courts: Court[] }) {
             {formError ? <InlineError message={formError} /> : null}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="max-w-xl text-xs leading-5 text-slate-500">
-                Slots já reservados continuam visíveis na aba Ocupação. Salvar a
-                grade não remove reservas existentes.
+                A alteração será bloqueada se remover horários com reservas
+                futuras. Cancele as partidas afetadas antes de salvar a nova
+                grade.
               </p>
               <div className="flex gap-3">
                 <Button

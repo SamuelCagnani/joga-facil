@@ -152,6 +152,7 @@ export function CourtDetailPage() {
   const canCreateMatch =
     user?.role === 'PLAYER' ||
     user?.role === 'ORGANIZER' ||
+    user?.role === 'OWNER' ||
     user?.role === 'ADMIN';
   const loginRedirectState = {
     from: `${location.pathname}${location.search}`,
@@ -403,8 +404,9 @@ export function CourtDetailPage() {
 
           <p className="mt-4 text-xs leading-5 text-slate-500">
             A disponibilidade considera a grade semanal e as reservas
-            confirmadas pela plataforma. Jogadores, organizadores e
-            administradores podem criar partidas nos horários livres.
+            confirmadas pela plataforma. Jogadores, organizadores, donos de
+            estabelecimento e administradores podem criar partidas nos horários
+            livres.
           </p>
         </section>
 

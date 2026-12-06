@@ -317,7 +317,7 @@ export function EstablishmentsSection({
         title="Excluir estabelecimento?"
         description={
           deleting
-            ? `O estabelecimento “${deleting.name}” será removido. Se ainda houver quadras vinculadas, a exclusão pode ser bloqueada.`
+            ? `O estabelecimento “${deleting.name}” será removido. A exclusão será bloqueada se houver reservas futuras nas quadras deste estabelecimento; cancele essas partidas antes de continuar.`
             : ''
         }
         confirmLabel="Excluir"

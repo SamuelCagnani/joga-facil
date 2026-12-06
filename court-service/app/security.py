@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 import jwt
+from app.persistence import obter_tabela
 
 EMISSOR = "jogafacil"
 PUBLICO = "jogafacil-api"
@@ -39,3 +40,20 @@ def validar_token(token, segredo):
         )
     except jwt.PyJWTError as erro:
         raise TokenInvalido("token invalido") from erro
+
+
+def versao_valida(usuario):
+    try:
+        item = obter_tabela().get_item(
+            Key={
+                "PK": f"USER#{usuario['sub']}",
+                "SK": "PROFILE",
+            }
+        ).get("Item")
+    except Exception:
+        return True
+
+    if item is None:
+        return True
+
+    return int(item.get("token_version", 0)) == int(usuario.get("ver", 0))

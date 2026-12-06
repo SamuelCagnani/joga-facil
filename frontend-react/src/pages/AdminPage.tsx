@@ -83,7 +83,7 @@ export function AdminPage() {
     try {
       await usersApi.updateRole(target.id, role);
       toast.success(
-        `Papel de ${target.name} alterado para ${ROLE_LABELS[role]}.`,
+        `Papel de ${target.name} alterado para ${ROLE_LABELS[role]}. O usuário precisará entrar novamente.`,
       );
       await refetch();
     } catch (saveError) {
@@ -414,6 +414,10 @@ export function AdminPage() {
           Jogadores encontram quadras e entram em partidas. Organizadores podem
           criar partidas. Donos gerenciam estabelecimentos, quadras e horários.
           Administradores gerenciam usuários e permissões.
+        </p>
+        <p className="mt-1.5 text-amber-200/80">
+          Ao alterar o papel de um usuário, o token atual dele é invalidado e
+          será necessário entrar novamente.
         </p>
       </div>
     </div>

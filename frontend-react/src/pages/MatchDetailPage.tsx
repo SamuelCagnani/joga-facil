@@ -112,7 +112,10 @@ export function MatchDetailPage() {
     user && participants.some((participant) => participant.user_id === user.id),
   );
   const isOrganizer = Boolean(user && match.organizer_id === user.id);
-  const canManage = isOrganizer || user?.role === 'ADMIN';
+  const isCourtOwner = Boolean(
+    user && match.court_owner_id && match.court_owner_id === user.id,
+  );
+  const canManage = isOrganizer || isCourtOwner || user?.role === 'ADMIN';
   const isCancelled = status === 'CANCELLED';
   const isFull = status === 'FULL' || used >= max;
   const canJoin =

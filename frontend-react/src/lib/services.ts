@@ -12,9 +12,11 @@ import type {
   MatchCreatePayload,
   MatchDetail,
   MatchFilters,
+  ProfileUpdateResponse,
   RegisterPayload,
   Role,
   Schedule,
+  UpdateProfilePayload,
   User,
   Weekly,
 } from '../types';
@@ -40,6 +42,12 @@ export const authApi = {
   },
   me() {
     return apiRequest<User>('/auth/me');
+  },
+  updateProfile(payload: UpdateProfilePayload) {
+    return apiRequest<ProfileUpdateResponse>('/auth/me', {
+      method: 'PATCH',
+      body: payload,
+    });
   },
 };
 
@@ -163,6 +171,9 @@ export const matchesApi = {
       },
       body: payload,
     });
+  },
+  mine() {
+    return apiRequest<Match[]>('/matches/mine');
   },
   get(id: string) {
     return apiRequest<MatchDetail>(`/matches/${encode(id)}`);

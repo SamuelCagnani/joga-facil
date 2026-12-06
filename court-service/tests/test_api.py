@@ -69,6 +69,50 @@ def _criar_quadra(cliente, headers, establishment_id, nome="Quadra 1"):
     )
 
 
+def _data_futura(dias=1):
+    return (datetime.now(timezone.utc).date() + timedelta(days=dias)).isoformat()
+
+
+def _dia_semana(data):
+    return ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[
+        datetime.strptime(data, "%Y-%m-%d").date().weekday()
+    ]
+
+
+def _inserir_slot(court_id, data, inicio="09:00", fim="10:00"):
+    tabela = boto3.client(
+        "dynamodb",
+        region_name=os.environ["AWS_REGION"],
+    )
+    tabela.put_item(
+        TableName=os.environ["DYNAMODB_TABLE"],
+        Item={
+            "PK": {"S": f"COURT#{court_id}"},
+            "SK": {"S": f"SLOT#{data}#{inicio}"},
+            "match_id": {"S": "match_12345678"},
+            "court_id": {"S": court_id},
+            "date": {"S": data},
+            "start_time": {"S": inicio},
+            "end_time": {"S": fim},
+            "created_at": {"S": datetime.now(timezone.utc).isoformat()},
+        },
+    )
+
+
+def _remover_slot(court_id, data, inicio="09:00"):
+    tabela = boto3.client(
+        "dynamodb",
+        region_name=os.environ["AWS_REGION"],
+    )
+    tabela.delete_item(
+        TableName=os.environ["DYNAMODB_TABLE"],
+        Key={
+            "PK": {"S": f"COURT#{court_id}"},
+            "SK": {"S": f"SLOT#{data}#{inicio}"},
+        },
+    )
+
+
 def test_seed_cria_estabelecimentos_e_quadras(cliente):
     resposta = cliente.get("/establishments")
 
@@ -88,9 +132,59 @@ def test_seed_cria_estabelecimentos_e_quadras(cliente):
         assert quadra["establishment_id"]
         assert quadra["establishment_name"]
         assert quadra["address"]
+        assert quadra["owner_id"] == "user_owner"
         assert quadra["sport"] == "society"
         assert quadra["price_per_hour"] > 0
         assert quadra["created_at"]
+
+
+def test_lifespan_faz_backfill_do_owner_id(banco_dynamodb):
+    tabela = boto3.client(
+        "dynamodb",
+        region_name=os.environ["AWS_REGION"],
+    )
+    nome_tabela = os.environ["DYNAMODB_TABLE"]
+
+    tabela.put_item(
+        TableName=nome_tabela,
+        Item={
+            "PK": {"S": "EST#est_antigo"},
+            "SK": {"S": "PROFILE"},
+            "gsi1pk": {"S": "OWNER#user_owner"},
+            "gsi1sk": {"S": "EST#est_antigo"},
+            "id": {"S": "est_antigo"},
+            "owner_id": {"S": "user_owner"},
+            "name": {"S": "Arena Antiga"},
+            "address": {"S": "Rua Antiga, 1"},
+            "description": {"S": ""},
+            "created_at": {"S": "2026-01-01T00:00:00+00:00"},
+        },
+    )
+    tabela.put_item(
+        TableName=nome_tabela,
+        Item={
+            "PK": {"S": "COURT#court_antiga"},
+            "SK": {"S": "PROFILE"},
+            "gsi1pk": {"S": "EST#est_antigo"},
+            "gsi1sk": {"S": "COURT#court_antiga"},
+            "id": {"S": "court_antiga"},
+            "establishment_id": {"S": "est_antigo"},
+            "establishment_name": {"S": "Arena Antiga"},
+            "address": {"S": "Rua Antiga, 1"},
+            "name": {"S": "Quadra Antiga"},
+            "sport": {"S": "society"},
+            "price_per_hour": {"N": "100"},
+            "created_at": {"S": "2026-01-01T00:00:00+00:00"},
+        },
+    )
+
+    with TestClient(main.app) as test_client:
+        quadra = test_client.get("/courts/court_antiga").json()
+        assert quadra["owner_id"] == "user_owner"
+
+    with TestClient(main.app) as test_client:
+        quadra = test_client.get("/courts/court_antiga").json()
+        assert quadra["owner_id"] == "user_owner"
 
 
 def test_criar_estabelecimento_sem_token_retorna_401(cliente):
@@ -209,6 +303,81 @@ def test_delete_estabelecimento_exige_dono_ou_admin(cliente):
     assert cliente.get(f"/courts/{quadra['id']}").status_code == 404
 
 
+def test_delete_quadra_bloqueia_com_slot_futuro(cliente):
+    headers = _auth("OWNER", "user_1")
+    estabelecimento = _criar_estabelecimento(cliente, headers).json()
+    quadra = _criar_quadra(
+        cliente,
+        headers,
+        estabelecimento["id"],
+    ).json()
+    data = _data_futura()
+    _inserir_slot(quadra["id"], data)
+
+    bloqueado = cliente.delete(
+        f"/courts/{quadra['id']}",
+        headers=headers,
+    )
+
+    assert bloqueado.status_code == 409
+    assert (
+        bloqueado.json()["detail"]
+        == "Existem reservas futuras para esta quadra"
+    )
+    assert cliente.get(f"/courts/{quadra['id']}").status_code == 200
+
+    _remover_slot(quadra["id"], data)
+
+    liberado = cliente.delete(
+        f"/courts/{quadra['id']}",
+        headers=headers,
+    )
+
+    assert liberado.status_code == 204
+    assert cliente.get(f"/courts/{quadra['id']}").status_code == 404
+
+
+def test_delete_estabelecimento_bloqueia_com_slot_futuro(cliente):
+    headers = _auth("OWNER", "user_1")
+    estabelecimento = _criar_estabelecimento(cliente, headers).json()
+    quadra = _criar_quadra(
+        cliente,
+        headers,
+        estabelecimento["id"],
+    ).json()
+    data = _data_futura()
+    _inserir_slot(quadra["id"], data)
+
+    bloqueado = cliente.delete(
+        f"/establishments/{estabelecimento['id']}",
+        headers=headers,
+    )
+
+    assert bloqueado.status_code == 409
+    assert (
+        bloqueado.json()["detail"]
+        == "Existem reservas futuras para este estabelecimento"
+    )
+    assert (
+        cliente.get(f"/establishments/{estabelecimento['id']}").status_code
+        == 200
+    )
+
+    _remover_slot(quadra["id"], data)
+
+    liberado = cliente.delete(
+        f"/establishments/{estabelecimento['id']}",
+        headers=headers,
+    )
+
+    assert liberado.status_code == 204
+    assert (
+        cliente.get(f"/establishments/{estabelecimento['id']}").status_code
+        == 404
+    )
+    assert cliente.get(f"/courts/{quadra['id']}").status_code == 404
+
+
 def test_criar_quadra_exige_dono_do_estabelecimento(cliente):
     criado = _criar_estabelecimento(
         cliente, _auth("OWNER", "user_1")
@@ -242,6 +411,25 @@ def test_criar_quadra_exige_dono_do_estabelecimento(cliente):
     assert dados["name"] == "Quadra 1"
     assert dados["establishment_name"] == criado["name"]
     assert dados["address"] == criado["address"]
+    assert dados["owner_id"] == "user_1"
+
+
+def test_quadra_publica_inclui_owner_id(cliente):
+    headers = _auth("OWNER", "user_1")
+    estabelecimento = _criar_estabelecimento(cliente, headers).json()
+    quadra = _criar_quadra(
+        cliente,
+        headers,
+        estabelecimento["id"],
+    ).json()
+
+    assert quadra["owner_id"] == "user_1"
+    detalhe = cliente.get(f"/courts/{quadra['id']}").json()
+    assert detalhe["owner_id"] == "user_1"
+
+    lista = cliente.get("/courts").json()
+    item = next(item for item in lista if item["id"] == quadra["id"])
+    assert item["owner_id"] == "user_1"
 
 
 def test_criar_quadra_em_estabelecimento_inexistente_retorna_404(cliente):
@@ -384,6 +572,87 @@ def test_put_grade_invalida_retorna_400(cliente):
     assert resposta.status_code == 400
 
 
+@pytest.mark.parametrize(
+    "config",
+    [
+        None,
+        {"open": "10:00", "close": "12:00", "slot_minutes": 60},
+        {"open": "08:00", "close": "12:00", "slot_minutes": 30},
+        {"open": "08:30", "close": "12:00", "slot_minutes": 60},
+    ],
+)
+def test_put_grade_bloqueia_slot_futuro_incompativel(cliente, config):
+    headers = _auth("OWNER", "user_1")
+    estabelecimento = _criar_estabelecimento(cliente, headers).json()
+    quadra = _criar_quadra(
+        cliente,
+        headers,
+        estabelecimento["id"],
+    ).json()
+    data = _data_futura()
+    dia = _dia_semana(data)
+    _inserir_slot(quadra["id"], data, "09:00", "10:00")
+
+    resposta = cliente.put(
+        f"/courts/{quadra['id']}/schedule",
+        json={"weekly": {dia: config}},
+        headers=headers,
+    )
+
+    assert resposta.status_code == 409
+    assert f"{data} 09:00-10:00" in resposta.json()["detail"]
+
+    grade = cliente.get(f"/courts/{quadra['id']}/schedule").json()
+    assert grade["weekly"][dia] is None
+
+
+def test_put_grade_mostra_ate_tres_exemplos_de_conflito(cliente):
+    headers = _auth("OWNER", "user_1")
+    estabelecimento = _criar_estabelecimento(cliente, headers).json()
+    quadra = _criar_quadra(
+        cliente,
+        headers,
+        estabelecimento["id"],
+    ).json()
+    data = _data_futura()
+    dia = _dia_semana(data)
+    for hora in ("08:00", "09:00", "10:00", "11:00"):
+        fim = f"{int(hora[:2]) + 1:02d}:00"
+        _inserir_slot(quadra["id"], data, hora, fim)
+
+    resposta = cliente.put(
+        f"/courts/{quadra['id']}/schedule",
+        json={"weekly": {dia: None}},
+        headers=headers,
+    )
+
+    assert resposta.status_code == 409
+    assert resposta.json()["detail"].count(f"{data} ") == 3
+
+
+def test_put_grade_compativel_com_slot_futuro_permitida(cliente):
+    headers = _auth("OWNER", "user_1")
+    estabelecimento = _criar_estabelecimento(cliente, headers).json()
+    quadra = _criar_quadra(
+        cliente,
+        headers,
+        estabelecimento["id"],
+    ).json()
+    data = _data_futura()
+    dia = _dia_semana(data)
+    _inserir_slot(quadra["id"], data, "09:00", "10:00")
+    config = {"open": "08:00", "close": "12:00", "slot_minutes": 60}
+
+    resposta = cliente.put(
+        f"/courts/{quadra['id']}/schedule",
+        json={"weekly": {dia: config}},
+        headers=headers,
+    )
+
+    assert resposta.status_code == 200
+    assert resposta.json()["weekly"][dia] == config
+
+
 def test_availability_calcula_slots_e_ocupacao(cliente):
     headers = _auth("OWNER", "user_1")
     estabelecimento = _criar_estabelecimento(cliente, headers).json()
@@ -470,3 +739,19 @@ def test_availability_de_quadra_inexistente_retorna_404(cliente):
     )
 
     assert resposta.status_code == 404
+
+
+def test_token_com_versao_antiga_retorna_401(cliente):
+    from app import persistence
+
+    persistence.obter_tabela().put_item(
+        Item={
+            "PK": "USER#user_1",
+            "SK": "PROFILE",
+            "token_version": 1,
+        }
+    )
+
+    resposta = cliente.get("/establishments/mine", headers=_auth())
+
+    assert resposta.status_code == 401

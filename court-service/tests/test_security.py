@@ -11,6 +11,7 @@ from app.security import (
     TokenInvalido,
     carregar_segredo,
     validar_token,
+    versao_valida,
 )
 
 SEGREDO = "segredo-de-teste-com-mais-de-32-bytes"
@@ -53,3 +54,22 @@ def test_carregar_segredo_do_env(monkeypatch):
     monkeypatch.setenv("JWT_SECRET", SEGREDO)
 
     assert carregar_segredo() == SEGREDO
+
+
+def test_versao_valida_rejeita_token_antigo():
+    from app import persistence
+
+    persistence.obter_tabela().put_item(
+        Item={
+            "PK": "USER#user_1",
+            "SK": "PROFILE",
+            "token_version": 1,
+        }
+    )
+
+    assert versao_valida({"sub": "user_1", "ver": 0}) is False
+    assert versao_valida({"sub": "user_1", "ver": 1}) is True
+
+
+def test_versao_valida_permite_usuario_ausente():
+    assert versao_valida({"sub": "user_x", "ver": 0}) is True

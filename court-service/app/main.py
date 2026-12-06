@@ -7,7 +7,12 @@ from app.observability import (
     configurar_logs,
     resposta_metricas,
 )
-from app.security import TokenInvalido, carregar_segredo, validar_token
+from app.security import (
+    TokenInvalido,
+    carregar_segredo,
+    validar_token,
+    versao_valida,
+)
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
@@ -64,13 +69,22 @@ def usuario_atual(authorization: str = Header(None)):
     token = authorization[len("Bearer "):].strip()
 
     try:
-        return validar_token(token, JWT_SECRET)
+        usuario = validar_token(token, JWT_SECRET)
     except TokenInvalido:
         raise HTTPException(
             status_code=401,
             detail="Token invalido",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    if not versao_valida(usuario):
+        raise HTTPException(
+            status_code=401,
+            detail="Sessao expirada",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return usuario
 
 
 def exigir_papeis(*papeis):
@@ -119,6 +133,40 @@ def _minutos(horario):
 
 def _formatar(minutos):
     return f"{minutos // 60:02d}:{minutos % 60:02d}"
+
+
+def _conflito_slot(slot, weekly):
+    data = slot.get("date")
+    inicio_txt = slot.get("start_time")
+    fim_txt = slot.get("end_time")
+    exemplo = f"{data} {inicio_txt}-{fim_txt}"
+
+    if not data or not inicio_txt or not fim_txt:
+        return exemplo
+
+    try:
+        dia = DIAS[datetime.strptime(data, "%Y-%m-%d").date().weekday()]
+        inicio = _minutos(inicio_txt)
+        fim = _minutos(fim_txt)
+    except (HTTPException, ValueError):
+        return exemplo
+
+    config = weekly.get(dia)
+    if config is None:
+        return exemplo
+
+    abertura = _minutos(config["open"])
+    fechamento = _minutos(config["close"])
+    passo = config["slot_minutes"]
+
+    if (
+        inicio < abertura
+        or fim > fechamento
+        or fim - inicio != passo
+        or (inicio - abertura) % passo != 0
+    ):
+        return exemplo
+    return None
 
 
 def _semear():
@@ -170,9 +218,27 @@ def _semear():
             )
 
 
+def _backfill_owner_id():
+    for quadra in persistence.listar_quadras():
+        if quadra.get("owner_id"):
+            continue
+
+        estabelecimento = persistence.buscar_estabelecimento(
+            quadra["establishment_id"]
+        )
+        if estabelecimento is None:
+            continue
+
+        persistence.atualizar_quadra(
+            quadra["id"],
+            {"owner_id": estabelecimento["owner_id"]},
+        )
+
+
 @asynccontextmanager
 async def lifespan(app):
     _semear()
+    _backfill_owner_id()
     yield
 
 
@@ -290,9 +356,17 @@ def delete_establishment(
         )
     _exigir_dono(usuario, atual["owner_id"])
 
-    for quadra in persistence.listar_quadras(
-        establishment_id=establishment_id
-    ):
+    quadras = persistence.listar_quadras(establishment_id=establishment_id)
+    for quadra in quadras:
+        if persistence.listar_slots_futuros(quadra["id"]):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Existem reservas futuras para este estabelecimento"
+                ),
+            )
+
+    for quadra in quadras:
         persistence.remover_grade(quadra["id"])
         persistence.remover_quadra(quadra["id"])
     persistence.remover_estabelecimento(establishment_id)
@@ -373,6 +447,12 @@ def delete_court(
     )
     _exigir_dono(usuario, estabelecimento["owner_id"])
 
+    if persistence.listar_slots_futuros(court_id):
+        raise HTTPException(
+            status_code=409,
+            detail="Existem reservas futuras para esta quadra",
+        )
+
     persistence.remover_grade(court_id)
     persistence.remover_quadra(court_id)
 
@@ -430,6 +510,21 @@ def put_schedule(
             "close": config.close,
             "slot_minutes": config.slot_minutes,
         }
+
+    conflitos = []
+    for slot in persistence.listar_slots_futuros(court_id):
+        exemplo = _conflito_slot(slot, weekly)
+        if exemplo:
+            conflitos.append(exemplo)
+
+    if conflitos:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Existem reservas futuras em conflito com a nova grade: "
+                + ", ".join(conflitos[:3])
+            ),
+        )
 
     return persistence.salvar_grade(court_id, weekly)
 

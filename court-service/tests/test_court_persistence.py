@@ -1,4 +1,5 @@
 import os
+from datetime import datetime, timedelta, timezone
 
 import boto3
 from app import persistence
@@ -71,6 +72,7 @@ def test_criar_e_listar_quadras():
     assert quadra["establishment_id"] == estabelecimento["id"]
     assert quadra["establishment_name"] == "Arena Central"
     assert quadra["address"] == "Rua A, 100"
+    assert quadra["owner_id"] == "user_owner"
     assert quadra["price_per_hour"] == 120.0
     assert persistence.buscar_quadra(quadra["id"])["name"] == "Quadra 1"
     assert {
@@ -147,3 +149,48 @@ def test_buscar_slot():
     slot = persistence.buscar_slot("court_1", "2026-12-07", "08:00")
 
     assert slot["match_id"] == "match_12345678"
+
+
+def test_listar_slots_futuros():
+    hoje = datetime.now(timezone.utc).date()
+    ontem = (hoje - timedelta(days=1)).isoformat()
+    hoje_str = hoje.isoformat()
+    amanha = (hoje + timedelta(days=1)).isoformat()
+
+    tabela = boto3.resource(
+        "dynamodb",
+        region_name=os.environ["AWS_REGION"],
+    ).Table(os.environ["DYNAMODB_TABLE"])
+
+    for data, hora in (
+        (ontem, "08:00"),
+        (hoje_str, "23:59"),
+        (amanha, "09:00"),
+        (amanha, "10:00"),
+    ):
+        tabela.put_item(
+            Item={
+                "PK": "COURT#court_1",
+                "SK": f"SLOT#{data}#{hora}",
+                "match_id": f"match_{hora}",
+                "court_id": "court_1",
+                "date": data,
+                "start_time": hora,
+                "end_time": hora,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+    tabela.put_item(
+        Item={"PK": "COURT#court_1", "SK": "SCHEDULE", "weekly": {}}
+    )
+
+    slots = persistence.listar_slots_futuros("court_1")
+
+    assert [slot["SK"] for slot in slots] == [
+        f"SLOT#{hoje_str}#23:59",
+        f"SLOT#{amanha}#09:00",
+        f"SLOT#{amanha}#10:00",
+    ]
+    assert slots[0]["date"] == hoje_str
+    assert slots[0]["match_id"] == "match_23:59"
+    assert persistence.listar_slots_futuros("court_sem_slots") == []

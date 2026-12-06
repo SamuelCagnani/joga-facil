@@ -15,6 +15,7 @@ import { CourtDetailPage } from './pages/CourtDetailPage';
 import { MatchesPage } from './pages/MatchesPage';
 import { MatchDetailPage } from './pages/MatchDetailPage';
 import { MyMatchesPage } from './pages/MyMatchesPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { OwnerDashboardPage } from './pages/OwnerDashboardPage';
 import { AdminPage } from './pages/AdminPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -51,6 +52,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <MyMatchesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="perfil"
+            element={
+              <ProtectedRoute>
+                <ProfilePage />
               </ProtectedRoute>
             }
           />

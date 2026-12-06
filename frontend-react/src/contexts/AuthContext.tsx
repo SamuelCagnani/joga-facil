@@ -30,6 +30,7 @@ interface AuthContextValue {
   login: (payload: LoginPayload) => Promise<User>;
   register: (payload: RegisterPayload) => Promise<User>;
   logout: () => void;
+  updateSession: (response: AuthResponse) => User;
   refreshUser: () => Promise<void>;
   hasRole: (...roles: Role[]) => boolean;
   clearNotice: () => void;
@@ -124,7 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const applySession = useCallback((response: AuthResponse) => {
+  const updateSession = useCallback((response: AuthResponse) => {
     setToken(response.token);
     setTokenState(response.token);
     setUser(response.user);
@@ -137,17 +138,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (payload: LoginPayload) => {
       const response = await authApi.login(payload);
-      return applySession(response);
+      return updateSession(response);
     },
-    [applySession],
+    [updateSession],
   );
 
   const register = useCallback(
     async (payload: RegisterPayload) => {
       const response = await authApi.register(payload);
-      return applySession(response);
+      return updateSession(response);
     },
-    [applySession],
+    [updateSession],
   );
 
   const logout = useCallback(() => {
@@ -182,6 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       register,
       logout,
+      updateSession,
       refreshUser,
       hasRole,
       clearNotice,
@@ -194,6 +196,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       register,
       logout,
+      updateSession,
       refreshUser,
       hasRole,
       clearNotice,
