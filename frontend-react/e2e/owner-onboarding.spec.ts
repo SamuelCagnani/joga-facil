@@ -91,6 +91,17 @@ test.describe('Dono — onboarding completo', () => {
     ).toBeVisible();
     await expect(page.getByText(email)).toBeVisible();
 
+    await page.goto('/login');
+    await page.locator('#login-email').fill(email);
+    await page.locator('#login-password').fill(password);
+    await page
+      .getByRole('button', { name: 'Entrar', exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/verificar-email/);
+    await expect(
+      page.getByRole('heading', { name: 'Confirme seu e-mail' }),
+    ).toBeVisible();
+
     const admin = await apiLogin(request, USERS.admin);
     const usuarios = await request.get('/api/users', {
       headers: authHeaders(admin.token),

@@ -15,6 +15,7 @@ partidas, executada em infraestrutura AWS gerenciada.
 
 **Jogador**
 - cadastro e login com e-mail/senha ou Google;
+- confirmação de e-mail no cadastro e recuperação de senha por código;
 - busca de estabelecimentos e quadras;
 - consulta de grade de horários e disponibilidade por data;
 - criação de partidas em horários livres;
@@ -26,6 +27,7 @@ partidas, executada em infraestrutura AWS gerenciada.
 
 **Dono de estabelecimento**
 - cadastro com papel `OWNER` via e-mail/senha ou Google;
+- confirmação de e-mail no cadastro e recuperação de senha por código;
 - auto-cadastro de dono; o primeiro estabelecimento é criado no painel;
 - vários estabelecimentos e quantas quadras precisar por dono;
 - gerenciamento dos próprios estabelecimentos;
@@ -106,7 +108,7 @@ npm run build
 
 ## Testes
 
-Backend (169 testes):
+Backend (175 testes):
 
 ```bash
 cd user-service && ../.venv/bin/python -m pytest tests -q
@@ -130,11 +132,12 @@ npx playwright install chromium
 APP_URL=https://joga-facil.app.br npm run e2e
 ```
 
-E2E validado em 06/12/2026: **21/21 fluxos** cobrindo jogador (criar,
+E2E validado em 06/12/2026: **22/22 fluxos** cobrindo jogador (criar,
 entrar, sair, cancelar, minhas partidas e perfil), dono (onboarding com
-conta nova, estabelecimento, duas quadras, grade e ocupação; CRUD; criação e
-cancelamento de partidas; bloqueios de integridade), admin (papéis,
-invalidação de token e auto-proteção), autorização e OAuth Google (botões,
+conta nova, confirmação de e-mail, estabelecimento, duas quadras, grade e
+ocupação; CRUD; criação e cancelamento de partidas; bloqueios de
+integridade), admin (papéis, invalidação de token, verificação de e-mail e
+auto-proteção), autorização, recuperação de senha e OAuth Google (botões,
 papéis e callback de erro).
 
 ## Deploy
@@ -163,6 +166,7 @@ CI/CD:
 - JWT HS256 com emissor, público, expiração e `jti`.
 - OAuth Google (Authorization Code + PKCE, state, nonce e ID token validado).
 - Senhas com bcrypt.
+- Códigos de verificação/reset por SES com hash, expiração e rate limit.
 - Papéis `PLAYER`, `ORGANIZER`, `OWNER` e `ADMIN`.
 - Isolamento multi-tenant: dono só altera seus estabelecimentos/quadras.
 - Segredos no Secrets Manager.
@@ -202,7 +206,8 @@ CI/CD:
 - [DEPLOY-AWS.md](DEPLOY-AWS.md) — deploy e operação.
 - [docs/dns.md](docs/dns.md) — domínio, Route53, ACM e www.
 - [docs/oauth.md](docs/oauth.md) — OAuth Google, fluxo e configuração.
-- [docs/BACKLOG.md](docs/BACKLOG.md) — verificação de e-mail e recuperação de senha.
+- [docs/email.md](docs/email.md) — verificação de e-mail e recuperação de senha.
+- [docs/BACKLOG.md](docs/BACKLOG.md) — próximas evoluções.
 - [docs/historico/](docs/historico/) — documentos das entregas 2, 3 e 4.
 
 A versão da Entrega 4 em Docker Compose/EC2 está preservada na tag `entrega4`.

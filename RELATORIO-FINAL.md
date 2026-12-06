@@ -143,6 +143,7 @@ demonstração de failover.
 - WAF com regras gerenciadas e rate limit;
 - JWT HS256 com emissor, público, expiração e `jti`;
 - OAuth Google (Authorization Code + PKCE, state, nonce e `email_verified`);
+- códigos de verificação/reset por SES com hash, expiração e rate limit;
 - `token_version`: troca de papel ou senha invalida tokens antigos;
 - bcrypt para senhas;
 - papéis `PLAYER`, `ORGANIZER`, `OWNER`, `ADMIN`;
@@ -159,6 +160,7 @@ para erros 5xx, fila acumulada, CPU e tarefas ausentes.
 
 - cadastro e login de jogadores e donos;
 - login e cadastro com Google (jogador e dono);
+- verificação de e-mail no cadastro local e recuperação de senha por código;
 - auto-cadastro de dono, com estabelecimento e quadras criados no painel;
 - vários estabelecimentos e quadras por dono;
 - busca de quadras e estabelecimentos;
@@ -179,12 +181,12 @@ para erros 5xx, fila acumulada, CPU e tarefas ausentes.
 
 | Serviço | Testes |
 |---|---|
-| user-service | 50 |
+| user-service | 55 |
 | court-service | 41 |
 | match-service | 69 |
-| notification-service | 9 |
-| **Total backend** | **169** |
-| Frontend E2E (Playwright) | 21 |
+| notification-service | 10 |
+| **Total backend** | **175** |
+| Frontend E2E (Playwright) | 22 |
 
 Todos passando, com `ruff` sem erros e `terraform validate` OK.
 
@@ -203,9 +205,11 @@ Executados contra `https://joga-facil.app.br`, em duas execuções consecutivas:
 - autorização: rota protegida para anônimo, jogador não cancela partida alheia
   e dono não altera estabelecimento de outro dono;
 - OAuth Google: botões no login e nos cadastros (PLAYER/OWNER), callback e
-  mensagens de erro.
+  mensagens de erro;
+- e-mail: cadastro pendente + tela de confirmação, login pendente, verificação
+  admin, login após verificar e tela de recuperação de senha.
 
-Resultado: **21/21 passando nas duas execuções**.
+Resultado: **22/22 passando nas duas execuções**.
 
 ### 8.3 Teste de concorrência
 
@@ -231,6 +235,16 @@ SQS e enviou e-mail via SES a partir de `no-reply@joga-facil.app.br`. O domínio
 foi verificado com DKIM e MAIL FROM e a conta obteve acesso de produção
 (50.000/dia, 14/s). O envio de teste foi confirmado.
 
+### 8.6 Verificação e recuperação por e-mail
+
+O cadastro local cria `email_verified=false` e envia um código de 6 dígitos via
+SES. O login fica pendente até a confirmação; contas antigas/seed e OAuth já
+são verificadas. Os códigos usam bcrypt, validade de 15 minutos, 5 tentativas e
+reenvio com cooldown de 60 segundos. A recuperação de senha usa o mesmo fluxo e
+invalida tokens antigos via `token_version`. O admin pode verificar contas
+manualmente e criar usuários já verificados. Testes de backend cobrem o código,
+expiração, tentativas, cooldown, reset e verificação; o E2E cobre as telas.
+
 ## 9. Implantação
 
 - Infraestrutura em Terraform, com state remoto no S3.
@@ -240,6 +254,7 @@ foi verificado com DKIM e MAIL FROM e a conta obteve acesso de produção
 - Deploy manual no GitHub Actions via OIDC, sem chaves de longa duração.
 - OAuth Google com secret no Secrets Manager, environment `Google OAuth` no
   GitHub e redirect URIs no Google Cloud.
+- `SES_SENDER` no user-service para verificação e recuperação por e-mail.
 
 ## 10. Custos
 
@@ -254,9 +269,8 @@ O ambiente pode ser destruído com `terraform destroy`.
 - Aurora substituído por DynamoDB por custo e simplicidade.
 - Pagamentos reais fora de escopo.
 - Google OAuth em Testing: apenas os test users cadastrados no Google entram.
-- Verificação de e-mail e recuperação de senha por e-mail estão no backlog.
-- Evoluções: backups auditáveis, orçamento/alarmes de custo, testes de carga e
-  observabilidade por tracing.
+- Evoluções: login sem senha por e-mail, MFA, notificações in-app, backups
+  auditáveis, orçamento/alarmes de custo, testes de carga e tracing.
 
 ## 12. Conclusão
 

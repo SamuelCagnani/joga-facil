@@ -9,8 +9,12 @@ IDs: `user_`, `est_`, `court_`, `match_` + 8 hex.
 
 | Método | Rota | Papel | Corpo / Retorno |
 |---|---|---|---|
-| POST | `/auth/register` | público | `{name,email,password,role?}` → `{token,user}` (role só `PLAYER` ou `OWNER`) |
-| POST | `/auth/login` | público | `{email,password}` → `{token,user}` |
+| POST | `/auth/register` | público | `{name,email,password,role?}` → `{requires_verification,email,user}` (role só `PLAYER` ou `OWNER`) |
+| POST | `/auth/login` | público | `{email,password}` → `{token,user}` ou `{requires_verification,email}` |
+| POST | `/auth/verify-email` | público | `{email,code}` → `{token,token_type,user}` |
+| POST | `/auth/resend-verification` | público | `{email}` → 202 |
+| POST | `/auth/forgot-password` | público | `{email}` → 202 |
+| POST | `/auth/reset-password` | público | `{email,code,password}` → `{token,token_type,user}` |
 | GET | `/auth/me` | autenticado | `user` |
 | PATCH | `/auth/me` | autenticado | `{name?,password?}` → `{token,token_type,user}` |
 | GET | `/auth/oauth/config` | público | `{google: boolean}` |
@@ -18,9 +22,11 @@ IDs: `user_`, `est_`, `court_`, `match_` + 8 hex.
 | GET | `/auth/google/callback` | público | `302` para `/oauth/callback` |
 | POST | `/auth/oauth/exchange` | público | `{code}` → `{token,token_type,user}` |
 | GET | `/users` | ADMIN | `[user]` |
+| POST | `/users` | ADMIN | `{name,email,password,role}` → `user` já verificado |
 | PATCH | `/users/{id}/role` | ADMIN | `{role}` → `user` |
+| PATCH | `/users/{id}/verify` | ADMIN | verifica manualmente → `user` |
 
-`user = {id,name,email,role,created_at}`.
+`user = {id,name,email,role,email_verified,created_at}`.
 
 O JWT inclui `ver`. Trocar papel ou senha incrementa `token_version` e invalida
 tokens antigos (401 `Sessao expirada`).
@@ -28,6 +34,11 @@ tokens antigos (401 `Sessao expirada`).
 Usuários OAuth têm `provider=google` e podem existir sem senha; o login por
 senha orienta a usar o Google. E-mail local já existente gera
 `email_exists` (sem vínculo automático).
+
+Cadastro local cria `email_verified=false` e envia um código de 6 dígitos via
+SES. Contas antigas/seed e OAuth são consideradas verificadas. Códigos de
+verificação/reset: hash bcrypt, validade 15 min, 5 tentativas e reenvio com
+cooldown de 60 s. Reset incrementa `token_version`.
 
 Usuários de demonstração têm IDs fixos: `user_admin`, `user_owner`,
 `user_organizer`, `user_player`.
