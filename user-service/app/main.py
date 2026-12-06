@@ -17,6 +17,7 @@ from app.auth import (
 from app.database import (
     EmailJaExiste,
     atualizar_papel,
+    atualizar_perfil,
     buscar_por_email,
     buscar_por_id,
     contar_usuarios,
@@ -65,9 +66,10 @@ def _usuario_publico(usuario):
 
 
 def _validar_senha(senha):
-    if len(senha) < 8:
-        raise HTTPException(400, "Senha deve ter pelo menos 8 caracteres")
-    if len(senha.encode("utf-8")) > 72:
+    dados = senha.encode("utf-8")
+    if len(dados) < 8:
+        raise HTTPException(400, "Senha deve ter pelo menos 8 bytes")
+    if len(dados) > 72:
         raise HTTPException(400, "Senha deve ter no maximo 72 bytes")
 
 
@@ -104,6 +106,11 @@ class LoginIn(BaseModel):
 
 class RoleIn(BaseModel):
     role: str
+
+
+class PerfilIn(BaseModel):
+    name: str | None = None
+    password: str | None = None
 
 
 def criar_app(jwt_secret=None):
@@ -144,13 +151,20 @@ def criar_app(jwt_secret=None):
             )
 
         usuario = buscar_por_id(dados["sub"])
-        if usuario is None:
+        versao = usuario.get("token_version", 0) if usuario else None
+        if usuario is None or dados.get("ver", 0) != versao:
             raise HTTPException(
                 401,
-                "Usuario nao encontrado",
+                "Sessao expirada",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        return usuario
+        return {
+            "sub": usuario["id"],
+            "email": usuario["email"],
+            "name": usuario["name"],
+            "role": usuario["role"],
+            "ver": versao,
+        }
 
     def exigir_admin(usuario=Depends(usuario_atual)):
         if usuario["role"] != "ADMIN":
@@ -205,7 +219,39 @@ def criar_app(jwt_secret=None):
 
     @app.get("/auth/me")
     def meu_usuario(usuario=Depends(usuario_atual)):
-        return _usuario_publico(usuario)
+        return _usuario_publico(buscar_por_id(usuario["sub"]))
+
+    @app.patch("/auth/me")
+    def atualizar_meu_usuario(
+        body: PerfilIn,
+        usuario=Depends(usuario_atual),
+    ):
+        if body.name is None and body.password is None:
+            raise HTTPException(400, "Informe ao menos um campo")
+
+        nome = None
+        if body.name is not None:
+            nome = body.name.strip()
+            if not nome:
+                raise HTTPException(400, "Nome nao pode ser vazio")
+
+        senha_hash = None
+        if body.password is not None:
+            _validar_senha(body.password)
+            senha_hash = hash_senha(body.password)
+
+        atualizado = atualizar_perfil(
+            usuario["sub"],
+            name=nome,
+            password_hash=senha_hash,
+        )
+        if atualizado is None:
+            raise HTTPException(
+                401,
+                "Sessao expirada",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return _resposta_autenticacao(atualizado)
 
     @app.get("/users")
     def usuarios(usuario=Depends(exigir_admin)):
@@ -220,7 +266,7 @@ def criar_app(jwt_secret=None):
         papel = body.role.upper()
         if papel not in PAPEIS:
             raise HTTPException(400, "Papel invalido")
-        if user_id == usuario["id"] and papel != "ADMIN":
+        if user_id == usuario["sub"] and papel != "ADMIN":
             raise HTTPException(400, "Admin nao pode remover o proprio papel")
 
         atualizado = atualizar_papel(user_id, papel)

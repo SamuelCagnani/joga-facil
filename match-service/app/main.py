@@ -33,6 +33,7 @@ from app.security import (
     carregar_token_interno,
     token_interno_valido,
     validar_token,
+    versao_valida,
 )
 
 NODE_ID = int(os.getenv("NODE_ID", "1"))
@@ -133,13 +134,22 @@ def usuario_atual(authorization: str = Header(None)):
     token = authorization[len("Bearer "):].strip()
 
     try:
-        return validar_token(token, JWT_SECRET)
+        usuario = validar_token(token, JWT_SECRET)
     except TokenInvalido:
         raise HTTPException(
             status_code=401,
             detail="Token invalido",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    if not versao_valida(usuario):
+        raise HTTPException(
+            status_code=401,
+            detail="Sessao expirada",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return usuario
 
 
 def exigir_papeis(*papeis):
@@ -240,6 +250,31 @@ def _validar_grade(court_id, data, inicio, fim):
         )
 
 
+def _pode_cancelar(item, usuario):
+    if usuario.get("role") == "ADMIN":
+        return True
+    if item.get("organizer_id") == usuario["sub"]:
+        return True
+    if item.get("court_owner_id"):
+        return item.get("court_owner_id") == usuario["sub"]
+
+    try:
+        resposta = requisicao_com_retry(
+            "GET",
+            f"{COURT_SERVICE_URL}/courts/{item['court_id']}",
+            tentativas=2,
+            timeout=3,
+            breaker=court_breaker,
+        )
+    except (CircuitoAberto, requests.exceptions.RequestException):
+        return False
+
+    if resposta.status_code != 200:
+        return False
+
+    return resposta.json().get("owner_id") == usuario["sub"]
+
+
 @app.get("/health")
 def health():
     return {
@@ -323,7 +358,9 @@ def naming():
 def create_match(
     body: MatchIn,
     request: Request,
-    usuario=Depends(exigir_papeis("PLAYER", "ORGANIZER", "ADMIN")),
+    usuario=Depends(
+        exigir_papeis("PLAYER", "ORGANIZER", "OWNER", "ADMIN")
+    ),
 ):
     chave = request.headers.get("Idempotency-Key")
 
@@ -378,6 +415,7 @@ def create_match(
         "court_id": quadra.get("id", body.court_id),
         "court_name": quadra.get("name", ""),
         "establishment_name": quadra.get("establishment_name", ""),
+        "court_owner_id": quadra.get("owner_id"),
         "title": body.title,
         "date": body.date,
         "start_time": body.start_time,
@@ -437,6 +475,12 @@ def list_matches(
         court_id=court_id,
         open=open,
     )
+    return [persistence.publico(item) for item in partidas]
+
+
+@app.get("/matches/mine")
+def my_matches(usuario=Depends(usuario_atual)):
+    partidas = persistence.listar_partidas_do_usuario(usuario["sub"])
     return [persistence.publico(item) for item in partidas]
 
 
@@ -503,10 +547,7 @@ def delete_match(
     if item is None:
         raise HTTPException(status_code=404, detail="Partida nao encontrada")
 
-    if (
-        usuario.get("role") != "ADMIN"
-        and item.get("organizer_id") != usuario["sub"]
-    ):
+    if not _pode_cancelar(item, usuario):
         raise HTTPException(
             status_code=403, detail="Permissao insuficiente"
         )

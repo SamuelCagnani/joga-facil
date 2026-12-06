@@ -7,7 +7,7 @@ from moto import mock_aws
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app import persistence
+from app import persistence, security
 
 TABELA = "jogafacil-test"
 
@@ -50,5 +50,7 @@ def dynamodb(monkeypatch):
         )
 
         persistence.reiniciar_clientes()
+        security.reiniciar_cliente()
         yield cliente
         persistence.reiniciar_clientes()
+        security.reiniciar_cliente()

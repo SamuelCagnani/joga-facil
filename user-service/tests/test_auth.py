@@ -44,6 +44,29 @@ def test_criar_e_validar_token():
     assert dados["aud"] == "jogafacil-api"
 
 
+def test_token_inclui_versao_atual():
+    usuario = {
+        "id": "user_1",
+        "email": "ana@teste.com",
+        "role": "PLAYER",
+        "token_version": 3,
+    }
+
+    token = criar_token(usuario, "segredo-de-teste-com-mais-de-32-bytes", expira_em=60)
+    dados = validar_token(token, "segredo-de-teste-com-mais-de-32-bytes")
+
+    assert dados["ver"] == 3
+
+
+def test_token_sem_versao_usa_zero():
+    usuario = {"id": "user_1", "email": "ana@teste.com", "role": "PLAYER"}
+
+    token = criar_token(usuario, "segredo-de-teste-com-mais-de-32-bytes", expira_em=60)
+    dados = validar_token(token, "segredo-de-teste-com-mais-de-32-bytes")
+
+    assert dados["ver"] == 0
+
+
 def test_token_com_segredo_errado_e_invalido():
     usuario = {"id": "user_1", "email": "ana@teste.com", "role": "PLAYER"}
     token = criar_token(usuario, "segredo-de-teste-com-mais-de-32-bytes", expira_em=60)

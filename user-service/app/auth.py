@@ -39,6 +39,7 @@ def criar_token(usuario, segredo, expira_em=EXPIRACAO_SEGUNDOS):
         "email": usuario["email"],
         "name": usuario.get("name", ""),
         "role": usuario["role"],
+        "ver": int(usuario.get("token_version", 0)),
         "iat": agora,
         "exp": agora + timedelta(seconds=expira_em),
         "jti": uuid4().hex,

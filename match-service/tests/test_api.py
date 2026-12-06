@@ -43,6 +43,7 @@ def _token(
     user_id="user_1",
     email="ana@teste.com",
     papel="ORGANIZER",
+    ver=0,
 ):
     agora = datetime.now(timezone.utc)
     return jwt.encode(
@@ -50,6 +51,7 @@ def _token(
             "sub": user_id,
             "email": email,
             "role": papel,
+            "ver": ver,
             "iat": agora,
             "exp": agora + timedelta(seconds=60),
             "jti": "abc",
@@ -61,9 +63,9 @@ def _token(
     )
 
 
-def _auth(user_id="user_1", email="ana@teste.com", papel="ORGANIZER"):
+def _auth(user_id="user_1", email="ana@teste.com", papel="ORGANIZER", ver=0):
     return {
-        "Authorization": f"Bearer {_token(user_id, email, papel)}"
+        "Authorization": f"Bearer {_token(user_id, email, papel, ver)}"
     }
 
 
@@ -111,6 +113,7 @@ def cliente(dynamodb, monkeypatch):
                 "establishment_name": "Arena Esportiva",
                 "address": "Rua A",
                 "price_per_hour": 100,
+                "owner_id": "owner_1",
             },
         )
 
@@ -144,6 +147,17 @@ def test_cria_partida_e_replay_idempotente(cliente, eventos):
     assert detalhe.status_code == 200
     assert detalhe.json()["match"]["id"] == partida["id"]
     assert detalhe.json()["participants"][0]["user_id"] == "user_1"
+
+
+def test_owner_cria_partida(cliente, eventos):
+    resposta = cliente.post(
+        "/matches",
+        json=_partida_valida(),
+        headers=_auth("owner_1", "dono@teste.com", "OWNER"),
+    )
+
+    assert resposta.status_code == 201
+    assert resposta.json()["court_owner_id"] == "owner_1"
 
 
 def test_conflito_de_slot_retorna_409(cliente, eventos):
@@ -292,6 +306,80 @@ def test_cancelamento_por_outra_pessoa_retorna_403(cliente):
     assert resposta.status_code == 403
 
 
+def test_dono_da_quadra_cancela_partida_de_jogador(cliente, eventos):
+    partida = cliente.post(
+        "/matches",
+        json=_partida_valida(),
+        headers=_auth("user_2", "bia@teste.com", "PLAYER"),
+    ).json()
+
+    resposta = cliente.delete(
+        f"/matches/{partida['id']}",
+        headers=_auth("owner_1", "dono@teste.com", "OWNER"),
+    )
+
+    assert resposta.status_code == 204
+    detalhe = cliente.get(f"/matches/{partida['id']}").json()
+    assert detalhe["match"]["status"] == "CANCELLED"
+
+
+def test_dono_cancela_partida_antiga_sem_court_owner_id(
+    cliente, eventos, dynamodb
+):
+    partida = cliente.post(
+        "/matches",
+        json=_partida_valida(),
+        headers=_auth("user_2", "bia@teste.com", "PLAYER"),
+    ).json()
+
+    dynamodb.update_item(
+        TableName=TABELA,
+        Key={
+            "PK": {"S": f"MATCH#{partida['id']}"},
+            "SK": {"S": "PROFILE"},
+        },
+        UpdateExpression="REMOVE court_owner_id",
+    )
+
+    resposta = cliente.delete(
+        f"/matches/{partida['id']}",
+        headers=_auth("owner_1", "dono@teste.com", "OWNER"),
+    )
+
+    assert resposta.status_code == 204
+
+
+def test_cancelamento_sem_dono_com_court_service_fora_retorna_403(
+    cliente, dynamodb, monkeypatch
+):
+    partida = cliente.post(
+        "/matches",
+        json=_partida_valida(),
+        headers=_auth("user_2", "bia@teste.com", "PLAYER"),
+    ).json()
+
+    dynamodb.update_item(
+        TableName=TABELA,
+        Key={
+            "PK": {"S": f"MATCH#{partida['id']}"},
+            "SK": {"S": "PROFILE"},
+        },
+        UpdateExpression="REMOVE court_owner_id",
+    )
+
+    def falhar(*args, **kwargs):
+        raise requests.ConnectionError("fora")
+
+    monkeypatch.setattr(main, "requisicao_com_retry", falhar)
+
+    resposta = cliente.delete(
+        f"/matches/{partida['id']}",
+        headers=_auth("user_3", "caio@teste.com", "PLAYER"),
+    )
+
+    assert resposta.status_code == 403
+
+
 def test_lista_partidas_com_filtros(cliente):
     primeira = cliente.post(
         "/matches",
@@ -335,6 +423,63 @@ def test_lista_partidas_com_filtros(cliente):
     assert segunda["id"] not in {item["id"] for item in abertas}
 
 
+def test_minhas_partidas_inclui_organizador_e_participante(
+    cliente, eventos
+):
+    segunda = cliente.post(
+        "/matches",
+        json=_partida_valida(
+            date="2030-01-02",
+            start_time="19:00",
+            end_time="20:30",
+        ),
+        headers=_auth(),
+    ).json()
+    primeira = cliente.post(
+        "/matches",
+        json=_partida_valida(),
+        headers=_auth(),
+    ).json()
+
+    cliente.post(
+        f"/matches/{segunda['id']}/join",
+        headers=_auth("user_2", "bia@teste.com", "PLAYER"),
+    )
+    cliente.delete(
+        f"/matches/{primeira['id']}",
+        headers=_auth(),
+    )
+
+    minhas_organizador = cliente.get(
+        "/matches/mine", headers=_auth()
+    )
+    minhas_participante = cliente.get(
+        "/matches/mine",
+        headers=_auth("user_2", "bia@teste.com", "PLAYER"),
+    )
+    minhas_outro = cliente.get(
+        "/matches/mine",
+        headers=_auth("user_3", "caio@teste.com", "PLAYER"),
+    )
+
+    assert minhas_organizador.status_code == 200
+    assert [item["id"] for item in minhas_organizador.json()] == [
+        primeira["id"],
+        segunda["id"],
+    ]
+    assert minhas_organizador.json()[0]["status"] == "CANCELLED"
+    assert [item["id"] for item in minhas_participante.json()] == [
+        segunda["id"]
+    ]
+    assert minhas_outro.json() == []
+
+
+def test_minhas_partidas_sem_token_retorna_401(cliente):
+    resposta = cliente.get("/matches/mine")
+
+    assert resposta.status_code == 401
+
+
 def test_get_partida_inexistente_retorna_404(cliente):
     resposta = cliente.get("/matches/match_nao_existe")
 
@@ -356,6 +501,37 @@ def test_cria_partida_com_papel_errado_retorna_403(cliente):
     )
 
     assert resposta.status_code == 403
+
+
+def test_token_com_versao_divergente_retorna_401(cliente, dynamodb):
+    dynamodb.put_item(
+        TableName=TABELA,
+        Item={
+            "PK": {"S": "USER#user_1"},
+            "SK": {"S": "PROFILE"},
+            "token_version": {"N": "1"},
+        },
+    )
+
+    resposta = cliente.get("/matches/mine", headers=_auth(ver=0))
+
+    assert resposta.status_code == 401
+    assert resposta.json()["detail"] == "Sessao expirada"
+
+
+def test_token_com_versao_igual_e_permitido(cliente, dynamodb):
+    dynamodb.put_item(
+        TableName=TABELA,
+        Item={
+            "PK": {"S": "USER#user_1"},
+            "SK": {"S": "PROFILE"},
+            "token_version": {"N": "1"},
+        },
+    )
+
+    resposta = cliente.get("/matches/mine", headers=_auth(ver=1))
+
+    assert resposta.status_code == 200
 
 
 def test_court_service_indisponivel_retorna_503(cliente, monkeypatch):

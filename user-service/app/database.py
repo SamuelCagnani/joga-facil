@@ -34,11 +34,14 @@ def _normalizar_email(email):
 
 
 def _limpar(item):
-    return {
+    dados = {
         chave: valor
         for chave, valor in item.items()
         if chave not in ("PK", "SK", "gsi1pk", "gsi1sk")
     }
+    if "token_version" in dados:
+        dados["token_version"] = int(dados["token_version"])
+    return dados
 
 
 def criar_usuario(email, name, password_hash, role, user_id=None):
@@ -53,6 +56,7 @@ def criar_usuario(email, name, password_hash, role, user_id=None):
         "name": name.strip(),
         "password_hash": password_hash,
         "role": role,
+        "token_version": 0,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     item = {
@@ -112,12 +116,54 @@ def atualizar_papel(user_id, role):
     try:
         resposta = obter_tabela().update_item(
             Key={"PK": f"USER#{user_id}", "SK": "PROFILE"},
-            UpdateExpression="SET #role = :role",
+            UpdateExpression="SET #role = :role ADD token_version :um",
             ExpressionAttributeNames={"#role": "role"},
-            ExpressionAttributeValues={":role": role},
+            ExpressionAttributeValues={":role": role, ":um": 1},
             ConditionExpression="attribute_exists(PK)",
             ReturnValues="ALL_NEW",
         )
+    except ClientError as erro:
+        if erro.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return None
+        raise
+
+    return _limpar(resposta["Attributes"])
+
+
+def atualizar_perfil(user_id, name=None, password_hash=None):
+    partes = []
+    nomes = {}
+    valores = {}
+
+    if name is not None:
+        partes.append("#name = :name")
+        nomes["#name"] = "name"
+        valores[":name"] = name.strip()
+
+    if password_hash is not None:
+        partes.append("password_hash = :password_hash")
+        valores[":password_hash"] = password_hash
+
+    if not partes:
+        return buscar_por_id(user_id)
+
+    expressao = "SET " + ", ".join(partes)
+    if password_hash is not None:
+        expressao += " ADD token_version :um"
+        valores[":um"] = 1
+
+    argumentos = {
+        "Key": {"PK": f"USER#{user_id}", "SK": "PROFILE"},
+        "UpdateExpression": expressao,
+        "ExpressionAttributeValues": valores,
+        "ConditionExpression": "attribute_exists(PK)",
+        "ReturnValues": "ALL_NEW",
+    }
+    if nomes:
+        argumentos["ExpressionAttributeNames"] = nomes
+
+    try:
+        resposta = obter_tabela().update_item(**argumentos)
     except ClientError as erro:
         if erro.response["Error"]["Code"] == "ConditionalCheckFailedException":
             return None

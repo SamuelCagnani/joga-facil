@@ -22,6 +22,7 @@ CAMPOS_PARTIDA = (
     "court_id",
     "court_name",
     "establishment_name",
+    "court_owner_id",
     "title",
     "date",
     "start_time",
@@ -207,6 +208,8 @@ def criar_partida(dados, organizador, chave=None):
         "organizer_email": organizador["email"],
         "created_at": agora,
     }
+    if dados.get("court_owner_id"):
+        partida["court_owner_id"] = dados["court_owner_id"]
 
     slot = {
         **_chave_slot(partida),
@@ -337,6 +340,44 @@ def listar_partidas(date=None, court_id=None, open=None):
 
     return sorted(
         itens,
+        key=lambda item: (item.get("date", ""), item.get("start_time", "")),
+    )
+
+
+def listar_partidas_do_usuario(user_id):
+    ids = []
+    inicio = None
+    while True:
+        argumentos = {
+            "IndexName": "GSI1",
+            "KeyConditionExpression": (
+                "gsi1pk = :pk AND begins_with(gsi1sk, :prefixo)"
+            ),
+            "ExpressionAttributeValues": {
+                ":pk": f"PLAYER#{user_id}",
+                ":prefixo": "MATCH#",
+            },
+        }
+        if inicio:
+            argumentos["ExclusiveStartKey"] = inicio
+
+        resposta = _tabela().query(**argumentos)
+        for participante in resposta.get("Items", []):
+            match_id = participante.get("gsi1sk", "")[len("MATCH#"):]
+            if match_id and match_id not in ids:
+                ids.append(match_id)
+        inicio = resposta.get("LastEvaluatedKey")
+        if not inicio:
+            break
+
+    partidas = []
+    for match_id in ids:
+        item = buscar_partida(match_id)
+        if item is not None:
+            partidas.append(item)
+
+    return sorted(
+        partidas,
         key=lambda item: (item.get("date", ""), item.get("start_time", "")),
     )
 

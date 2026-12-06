@@ -58,6 +58,118 @@ def test_registro_e_login(cliente):
     assert login.json()["token"]
 
 
+def test_editar_nome_do_proprio_perfil(cliente):
+    registro = _registrar(cliente)
+    token_antigo = registro.json()["token"]
+
+    resposta = cliente.patch(
+        "/auth/me",
+        json={"name": "Ana Maria"},
+        headers=_headers(token_antigo),
+    )
+
+    assert resposta.status_code == 200
+    dados = resposta.json()
+    assert dados["user"]["name"] == "Ana Maria"
+    assert dados["token"] != token_antigo
+
+    meu_usuario = cliente.get("/auth/me", headers=_headers(dados["token"]))
+
+    assert meu_usuario.status_code == 200
+    assert meu_usuario.json()["name"] == "Ana Maria"
+
+    token_antigo_ainda_valido = cliente.get(
+        "/auth/me",
+        headers=_headers(token_antigo),
+    )
+
+    assert token_antigo_ainda_valido.status_code == 200
+
+
+def test_trocar_senha_invalida_token_antigo(cliente):
+    registro = _registrar(cliente)
+    token_antigo = registro.json()["token"]
+
+    troca = cliente.patch(
+        "/auth/me",
+        json={"password": "nova-senha123"},
+        headers=_headers(token_antigo),
+    )
+
+    assert troca.status_code == 200
+    token_novo = troca.json()["token"]
+
+    antigo = cliente.get("/auth/me", headers=_headers(token_antigo))
+
+    assert antigo.status_code == 401
+    assert antigo.json()["detail"] == "Sessao expirada"
+
+    novo = cliente.get("/auth/me", headers=_headers(token_novo))
+
+    assert novo.status_code == 200
+
+    assert _login(cliente, "ana@teste.com", "senha1234").status_code == 401
+    assert _login(cliente, "ana@teste.com", "nova-senha123").status_code == 200
+
+
+def test_token_antigo_invalido_apos_troca_de_papel(cliente):
+    registro = _registrar(cliente)
+    usuario_id = registro.json()["user"]["id"]
+    token_antigo = registro.json()["token"]
+
+    login_admin = _login(cliente, ADMIN_EMAIL, ADMIN_SENHA)
+    alteracao = cliente.patch(
+        f"/users/{usuario_id}/role",
+        json={"role": "ORGANIZER"},
+        headers=_headers(login_admin.json()["token"]),
+    )
+
+    assert alteracao.status_code == 200
+
+    antigo = cliente.get("/auth/me", headers=_headers(token_antigo))
+
+    assert antigo.status_code == 401
+    assert antigo.json()["detail"] == "Sessao expirada"
+
+    login_novo = _login(cliente, "ana@teste.com", "senha1234")
+
+    assert login_novo.status_code == 200
+    assert login_novo.json()["user"]["role"] == "ORGANIZER"
+
+    novo = cliente.get(
+        "/auth/me",
+        headers=_headers(login_novo.json()["token"]),
+    )
+
+    assert novo.status_code == 200
+
+
+@pytest.mark.parametrize("corpo", [{}, {"name": None}, {"name": "   "}])
+def test_patch_me_exige_nome_valido(cliente, corpo):
+    token = _registrar(cliente).json()["token"]
+
+    resposta = cliente.patch(
+        "/auth/me",
+        json=corpo,
+        headers=_headers(token),
+    )
+
+    assert resposta.status_code == 400
+
+
+@pytest.mark.parametrize("senha", ["1234567", "a" * 73])
+def test_patch_me_valida_senha(cliente, senha):
+    token = _registrar(cliente).json()["token"]
+
+    resposta = cliente.patch(
+        "/auth/me",
+        json={"password": senha},
+        headers=_headers(token),
+    )
+
+    assert resposta.status_code == 400
+
+
 def test_registro_aceita_owner(cliente):
     resposta = _registrar(cliente, role="OWNER")
 
