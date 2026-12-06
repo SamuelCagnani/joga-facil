@@ -29,7 +29,7 @@ variable "public_subnet_cidrs" {
 }
 
 variable "ses_emails" {
-  description = "E-mails verificados no SES (remetente e destinatarios de demo)"
+  description = "E-mails de teste verificados no SES (opcional; producao habilitada)"
   type        = list(string)
   default     = ["samuelcagnani@gmail.com"]
 }

@@ -2,7 +2,7 @@ aws_region = "us-east-1"
 project    = "jogafacil"
 environment = "dev"
 
-# Verificado no SES (sandbox exige verificacao do remetente e destinatarios)
+# E-mails de teste verificados (opcional; a conta tem producao habilitada)
 ses_emails = [
   "samuelcagnani@gmail.com",
 ]

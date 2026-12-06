@@ -8,6 +8,7 @@ locals {
   name       = "${var.project}-${var.environment}"
   account_id = data.aws_caller_identity.current.account_id
   azs        = slice(data.aws_availability_zones.available.names, 0, length(var.public_subnet_cidrs))
+  ses_sender = "no-reply@${var.domain_name}"
 
   tags = {
     Project     = var.project
@@ -108,7 +109,7 @@ locals {
         { name = "SERVICE_NAME", value = "notification-service" },
         { name = "AWS_REGION", value = var.aws_region },
         { name = "SQS_QUEUE_URL", value = aws_sqs_queue.notifications.id },
-        { name = "SES_SENDER", value = var.ses_emails[0] },
+        { name = "SES_SENDER", value = local.ses_sender },
       ]
     }
   }
