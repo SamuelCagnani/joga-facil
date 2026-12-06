@@ -187,6 +187,7 @@ CI/CD:
 
 - [docs/api-contract.md](docs/api-contract.md) — contrato da API.
 - [RELATORIO-FINAL.md](RELATORIO-FINAL.md) — relatório técnico final.
+- [CHECKLIST-FINAL.md](CHECKLIST-FINAL.md) — checklist de requisitos.
 - [DEPLOY-AWS.md](DEPLOY-AWS.md) — deploy e operação.
 - [entrega2-comunicacao.md](entrega2-comunicacao.md)
 - [entrega3-coordenacao-nomeacao-consistencia.md](entrega3-coordenacao-nomeacao-consistencia.md)
