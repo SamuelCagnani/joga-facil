@@ -222,7 +222,7 @@ sandbox do SES e registrados em log, sem travar a fila.
 - Imagens no ECR e tarefas ECS Fargate.
 - Frontend React publicado no S3 e distribuído pelo CloudFront.
 - CI no GitHub Actions (testes, lint, build, validação do Terraform).
-- Deploy manual no GitHub Actions mediante secrets AWS.
+- Deploy manual no GitHub Actions via OIDC, sem chaves de longa duração.
 
 ## 10. Custos
 

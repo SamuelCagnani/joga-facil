@@ -143,7 +143,7 @@ Para publicar imagens e frontend manualmente, veja
 
 CI/CD:
 - `.github/workflows/ci.yml`: testes, lint, build e validação do Terraform.
-- `.github/workflows/deploy.yml`: deploy manual (requer secrets AWS).
+- `.github/workflows/deploy.yml`: deploy manual via OIDC (sem secrets de longa duração).
 
 ## Segurança
 

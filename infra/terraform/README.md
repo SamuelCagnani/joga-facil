@@ -28,8 +28,8 @@ O backend usa o bucket `jogafacil-terraform-state-473009223019`, chave
 
 - `.github/workflows/ci.yml` roda testes, lint, build do frontend e validação
   do Terraform em todo push/PR.
-- `.github/workflows/deploy.yml` é manual e exige os secrets
-  `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY` no GitHub.
+- `.github/workflows/deploy.yml` é manual e usa OIDC, sem secrets de longa
+  duração. A role `jogafacil-github-deploy` é assumida pelo workflow.
 
 ## Primeira execução
 

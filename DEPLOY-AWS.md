@@ -93,11 +93,11 @@ O remetente usado pelo notification-service é o primeiro e-mail de
 
 - `.github/workflows/ci.yml` roda em todo push/PR: testes, lint, build e
   validação do Terraform.
-- `.github/workflows/deploy.yml` é manual e exige os secrets:
-  - `AWS_ACCESS_KEY_ID`
-  - `AWS_SECRET_ACCESS_KEY`
-
-Cadastre em Settings → Secrets and variables → Actions.
+- `.github/workflows/deploy.yml` é manual e usa OIDC, sem chaves de longa
+  duração. O workflow assume a role:
+  `arn:aws:iam::473009223019:role/jogafacil-github-deploy`.
+  A trust policy aceita apenas o repositório `SamuelCagnani/joga-facil` na
+  branch `main`.
 
 ## 9. Operação
 
