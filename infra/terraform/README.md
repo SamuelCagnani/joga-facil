@@ -18,6 +18,19 @@ Terraform da plataforma JogaFácil na AWS. Provisiona:
 - AWS CLI autenticado
 - Docker (para publicar as imagens)
 
+## Estado remoto
+
+O backend usa o bucket `jogafacil-terraform-state-473009223019`, chave
+`jogafacil/dev/terraform.tfstate`, criptografia e lock por arquivo
+(`use_lockfile`). O bucket é privado e versionado.
+
+## CI/CD
+
+- `.github/workflows/ci.yml` roda testes, lint, build do frontend e validação
+  do Terraform em todo push/PR.
+- `.github/workflows/deploy.yml` é manual e exige os secrets
+  `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY` no GitHub.
+
 ## Primeira execução
 
 ```bash
