@@ -1,0 +1,37 @@
+name: E2E
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: URL da plataforma
+        required: false
+        default: https://joga-facil.app.br
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Playwright no ambiente publicado
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend-react
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend-react/package-lock.json
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      - run: npm run e2e
+        env:
+          APP_URL: ${{ inputs.app_url }}

@@ -102,6 +102,20 @@ habilitada, qualquer destinatário pode receber.
   `arn:aws:iam::473009223019:role/jogafacil-github-deploy`.
   A trust policy aceita apenas o repositório `SamuelCagnani/joga-facil` na
   branch `main`. Detalhes em [docs/oidc-deploy.md](docs/oidc-deploy.md).
+- `.github/workflows/e2e.yml` é manual e roda os 17 fluxos Playwright contra
+  a URL informada.
+
+## 8.1 Backfill de dados antigos
+
+Depois do primeiro deploy com as novas regras, rode uma vez:
+
+```bash
+python scripts/backfill-owner.py
+```
+
+O script preenche `owner_id` nas quadras e `court_owner_id` nas partidas
+criadas antes da mudança. Ele é idempotente e pode ser executado novamente sem
+efeitos colaterais.
 
 ## 9. Operação
 
