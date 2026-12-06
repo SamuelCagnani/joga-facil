@@ -97,7 +97,7 @@ O remetente usado pelo notification-service é o primeiro e-mail de
   duração. O workflow assume a role:
   `arn:aws:iam::473009223019:role/jogafacil-github-deploy`.
   A trust policy aceita apenas o repositório `SamuelCagnani/joga-facil` na
-  branch `main`.
+  branch `main`. Detalhes em [docs/oidc-deploy.md](docs/oidc-deploy.md).
 
 ## 9. Operação
 
