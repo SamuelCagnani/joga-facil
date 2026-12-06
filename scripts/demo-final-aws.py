@@ -10,7 +10,7 @@ from uuid import uuid4
 import boto3
 import requests
 
-APP_URL = os.getenv("APP_URL", "https://d1yf0z8r1x3o5c.cloudfront.net").rstrip("/")
+APP_URL = os.getenv("APP_URL", "https://joga-facil.app.br").rstrip("/")
 API = f"{APP_URL}/api"
 REGION = os.getenv("AWS_REGION", "us-east-1")
 CLUSTER = os.getenv("CLUSTER", "jogafacil-dev")

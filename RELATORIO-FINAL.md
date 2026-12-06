@@ -17,8 +17,8 @@ implantada integralmente em serviços gerenciados da AWS.
 
 | Item | Endereço |
 |---|---|
-| Plataforma | https://d1yf0z8r1x3o5c.cloudfront.net |
-| API | https://d1yf0z8r1x3o5c.cloudfront.net/api |
+| Plataforma | https://joga-facil.app.br |
+| API | https://joga-facil.app.br/api |
 | API Gateway direto | https://3bl3gtyqt9.execute-api.us-east-1.amazonaws.com |
 | Região | us-east-1 |
 | Cluster ECS | jogafacil-dev |
@@ -182,7 +182,7 @@ Todos passando, com `ruff` sem erros e `terraform validate` OK.
 
 ### 8.2 Testes E2E no ambiente AWS
 
-Executados contra `https://d1yf0z8r1x3o5c.cloudfront.net`:
+Executados contra `https://joga-facil.app.br`:
 
 1. landing carrega;
 2. login do jogador;

@@ -67,14 +67,14 @@ aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/*"
 ## 6. Validar
 
 ```bash
-CF=$(terraform -chdir=infra/terraform output -raw cloudfront_url)
-curl -s "$CF/api/health/user"
-curl -s "$CF/api/health/court"
-curl -s "$CF/api/health/match"
-curl -s "$CF/api/courts"
+APP=$(terraform -chdir=infra/terraform output -raw custom_domain_url)
+curl -s "$APP/api/health/user"
+curl -s "$APP/api/health/court"
+curl -s "$APP/api/health/match"
+curl -s "$APP/api/courts"
 
 cd frontend-react
-APP_URL="$CF" npm run e2e
+APP_URL="$APP" npm run e2e
 ```
 
 ## 7. SES
@@ -135,14 +135,14 @@ Se for manter o ambiente, configure um orçamento no AWS Budgets.
 ## 11. Limitações
 
 - WAF protege a borda CloudFront; o WAF da AWS não associa em stage de HTTP API.
-- Sem domínio próprio; o CloudFront usa o domínio padrão.
+- Domínio próprio `joga-facil.app.br` com ACM; `www` redireciona para o apex.
 - SES em sandbox exige e-mails verificados.
 - Sem pagamentos reais.
 - Uma única região.
 
 ## 12. Ecossistema
 
-- Frontend: https://d1yf0z8r1x3o5c.cloudfront.net
-- API: https://d1yf0z8r1x3o5c.cloudfront.net/api
+- Frontend: https://joga-facil.app.br
+- API: https://joga-facil.app.br/api
 - Cluster ECS: `jogafacil-dev`
 - Região: `us-east-1`

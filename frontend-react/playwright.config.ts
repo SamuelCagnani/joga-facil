@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const appUrl =
-  process.env.APP_URL ?? 'https://d1yf0z8r1x3o5c.cloudfront.net';
+  process.env.APP_URL ?? 'https://joga-facil.app.br';
 
 export default defineConfig({
   testDir: './e2e',

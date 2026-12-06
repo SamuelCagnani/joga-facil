@@ -1,6 +1,6 @@
 # Checklist Final — JogaFácil
 
-Ambiente: https://d1yf0z8r1x3o5c.cloudfront.net
+Ambiente: https://joga-facil.app.br
 Data da validação: 06/12/2026
 
 ## Funcionalidades (MVP)
@@ -78,8 +78,8 @@ Data da validação: 06/12/2026
 
 | Item | Evidência |
 |---|---|
-| Plataforma | https://d1yf0z8r1x3o5c.cloudfront.net |
-| API | https://d1yf0z8r1x3o5c.cloudfront.net/api |
+| Plataforma | https://joga-facil.app.br |
+| API | https://joga-facil.app.br/api |
 | Cluster | `jogafacil-dev` (6 serviços ECS) |
 | Tabela | `jogafacil-dev-data` |
 | Fila | `jogafacil-dev-notifications` |

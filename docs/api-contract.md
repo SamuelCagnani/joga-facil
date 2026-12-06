@@ -1,6 +1,6 @@
 # Contrato de API — JogaFácil (Entrega Final)
 
-Base pública: `https://<cloudfront>/api` (o CloudFront remove `/api`).
+Base pública: `https://joga-facil.app.br/api` (o CloudFront remove `/api`).
 Autenticação: `Authorization: Bearer <JWT>`.
 Erros: `{"detail": "mensagem"}`.
 IDs: `user_`, `est_`, `court_`, `match_` + 8 hex.

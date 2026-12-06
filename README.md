@@ -7,8 +7,8 @@ partidas, executada em infraestrutura AWS gerenciada.
 
 | Item | URL |
 |---|---|
-| Plataforma | https://d1yf0z8r1x3o5c.cloudfront.net |
-| API | https://d1yf0z8r1x3o5c.cloudfront.net/api |
+| Plataforma | https://joga-facil.app.br |
+| API | https://joga-facil.app.br/api |
 | API Gateway (direto) | https://3bl3gtyqt9.execute-api.us-east-1.amazonaws.com |
 
 ## Funcionalidades
@@ -88,7 +88,7 @@ Os usuários têm IDs fixos (`user_admin`, `user_owner`, `user_organizer`,
 ```bash
 cd frontend-react
 npm install
-VITE_API_BASE_URL=https://d1yf0z8r1x3o5c.cloudfront.net/api npm run dev
+VITE_API_BASE_URL=https://joga-facil.app.br/api npm run dev
 ```
 
 O build de produção usa `/api` (same-origin via CloudFront):
@@ -120,7 +120,7 @@ Frontend e E2E:
 cd frontend-react
 npm run build
 npx playwright install chromium
-APP_URL=https://d1yf0z8r1x3o5c.cloudfront.net npm run e2e
+APP_URL=https://joga-facil.app.br npm run e2e
 ```
 
 E2E validado em 05/12/2026: **5/5 fluxos** (landing, login, quadras,
@@ -189,6 +189,7 @@ CI/CD:
 - [RELATORIO-FINAL.md](RELATORIO-FINAL.md) — relatório técnico final.
 - [CHECKLIST-FINAL.md](CHECKLIST-FINAL.md) — checklist de requisitos.
 - [DEPLOY-AWS.md](DEPLOY-AWS.md) — deploy e operação.
+- [docs/dns.md](docs/dns.md) — domínio, Route53, ACM e www.
 - [docs/historico/](docs/historico/) — documentos das entregas 2, 3 e 4.
 
 A versão da Entrega 4 em Docker Compose/EC2 está preservada na tag `entrega4`.

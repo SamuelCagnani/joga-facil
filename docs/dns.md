@@ -1,7 +1,13 @@
 # Domínio próprio — joga-facil.app.br
 
-Status: hosted zone criada no Route53 e certificado ACM emitido para o apex e
-para `www`, aguardando a troca dos nameservers no Registro.br.
+Status: ativo em 06/12/2026. O apex, o `www` e a API respondem pelo CloudFront.
+
+## Validação atual
+
+- `https://joga-facil.app.br` → `200`
+- `https://www.joga-facil.app.br` → `301` para o apex
+- `https://joga-facil.app.br/api/health/user` → `200`
+- Certificado ACM com SANs `joga-facil.app.br` e `www.joga-facil.app.br`
 
 ## Nameservers do Route53
 
@@ -15,7 +21,7 @@ ns-1880.awsdns-43.co.uk
 ns-852.awsdns-42.net
 ```
 
-## Depois da troca
+## Ativação
 
 A propagação pode levar de minutos a algumas horas. Confira:
 
