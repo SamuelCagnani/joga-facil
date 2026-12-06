@@ -65,10 +65,16 @@ resource "aws_ecs_task_definition" "service" {
 
       environment = each.value.environment
 
-      secrets = [
-        { name = "JWT_SECRET", valueFrom = aws_secretsmanager_secret.jwt.arn },
-        { name = "INTERNAL_TOKEN", valueFrom = aws_secretsmanager_secret.internal.arn },
-      ]
+      secrets = concat(
+        [
+          { name = "JWT_SECRET", valueFrom = aws_secretsmanager_secret.jwt.arn },
+          { name = "INTERNAL_TOKEN", valueFrom = aws_secretsmanager_secret.internal.arn },
+        ],
+        each.key == "user" ? [
+          { name = "GOOGLE_CLIENT_ID", valueFrom = "${aws_secretsmanager_secret.google_oauth.arn}:client_id::" },
+          { name = "GOOGLE_CLIENT_SECRET", valueFrom = "${aws_secretsmanager_secret.google_oauth.arn}:client_secret::" },
+        ] : []
+      )
 
       logConfiguration = {
         logDriver = "awslogs"
@@ -95,6 +101,7 @@ resource "aws_ecs_task_definition" "service" {
   depends_on = [
     aws_secretsmanager_secret_version.jwt,
     aws_secretsmanager_secret_version.internal,
+    aws_secretsmanager_secret_version.google_oauth,
   ]
 }
 

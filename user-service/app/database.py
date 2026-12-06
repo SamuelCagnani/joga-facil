@@ -179,3 +179,69 @@ def contar_usuarios():
         ExpressionAttributeValues={":prefix": "USER#", ":sk": "PROFILE"},
     )
     return resposta["Count"]
+
+
+def buscar_vinculo_google(provider_subject):
+    resposta = obter_tabela().get_item(
+        Key={
+            "PK": f"OAUTH#google#{provider_subject}",
+            "SK": "PROFILE",
+        }
+    )
+    item = resposta.get("Item")
+    return _limpar(item) if item is not None else None
+
+
+def criar_usuario_oauth(email, name, role, provider_subject):
+    email = _normalizar_email(email)
+    if buscar_por_email(email) is not None:
+        raise EmailJaExiste("email ja cadastrado")
+
+    user_id = f"user_{uuid4().hex[:8]}"
+    criado_em = datetime.now(timezone.utc).isoformat()
+    usuario = {
+        "id": user_id,
+        "email": email,
+        "name": name.strip(),
+        "role": role,
+        "provider": "google",
+        "provider_subject": provider_subject,
+        "token_version": 0,
+        "created_at": criado_em,
+    }
+    item = {
+        "PK": f"USER#{user_id}",
+        "SK": "PROFILE",
+        "gsi1pk": f"EMAIL#{email}",
+        "gsi1sk": f"USER#{user_id}",
+        **usuario,
+    }
+    vinculo = {
+        "PK": f"OAUTH#google#{provider_subject}",
+        "SK": "PROFILE",
+        "user_id": user_id,
+        "email": email,
+        "created_at": criado_em,
+    }
+
+    tabela = obter_tabela()
+    tabela.meta.client.transact_write_items(
+        TransactItems=[
+            {
+                "Put": {
+                    "TableName": tabela.name,
+                    "Item": item,
+                    "ConditionExpression": "attribute_not_exists(PK)",
+                }
+            },
+            {
+                "Put": {
+                    "TableName": tabela.name,
+                    "Item": vinculo,
+                    "ConditionExpression": "attribute_not_exists(PK)",
+                }
+            },
+        ]
+    )
+
+    return _limpar(item)

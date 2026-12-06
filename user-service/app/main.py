@@ -4,8 +4,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, EmailStr
 
+from app import oauth
 from app.auth import (
     PAPEIS,
     TokenInvalido,
@@ -113,6 +115,10 @@ class PerfilIn(BaseModel):
     password: str | None = None
 
 
+class OAuthExchangeIn(BaseModel):
+    code: str
+
+
 def criar_app(jwt_secret=None):
     segredo = jwt_secret or carregar_segredo()
 
@@ -211,9 +217,13 @@ def criar_app(jwt_secret=None):
     @app.post("/auth/login")
     def login(body: LoginIn):
         usuario = buscar_por_email(body.email)
-        if usuario is None or not verificar_senha(
-            body.password, usuario["password_hash"]
-        ):
+        if usuario is None:
+            raise HTTPException(401, "Email ou senha invalidos")
+        if not usuario.get("password_hash"):
+            raise HTTPException(
+                401, "Use o login com Google para esta conta"
+            )
+        if not verificar_senha(body.password, usuario["password_hash"]):
             raise HTTPException(401, "Email ou senha invalidos")
         return _resposta_autenticacao(usuario)
 
@@ -252,6 +262,66 @@ def criar_app(jwt_secret=None):
                 headers={"WWW-Authenticate": "Bearer"},
             )
         return _resposta_autenticacao(atualizado)
+
+    @app.get("/auth/oauth/config")
+    def oauth_config():
+        return {"google": oauth.configurado()}
+
+    @app.get("/auth/google/start")
+    def google_start(role: str = "PLAYER"):
+        if not oauth.configurado():
+            raise HTTPException(503, "OAuth Google nao configurado")
+
+        try:
+            url, state = oauth.iniciar_google(role)
+        except ValueError:
+            raise HTTPException(400, "Papel invalido")
+
+        resposta = RedirectResponse(url, status_code=302)
+        resposta.set_cookie(
+            oauth.STATE_COOKIE,
+            state,
+            max_age=oauth.STATE_TTL,
+            httponly=True,
+            secure=oauth.cookie_secure(),
+            samesite="lax",
+            path="/api/auth/google",
+        )
+        return resposta
+
+    @app.get("/auth/google/callback")
+    def google_callback(
+        request: Request,
+        code: str = None,
+        state: str = None,
+        error: str = None,
+    ):
+        if error:
+            return RedirectResponse(
+                oauth.url_erro(error),
+                status_code=302,
+            )
+
+        cookie = request.cookies.get(oauth.STATE_COOKIE)
+        resultado = oauth.processar_callback(code, state, cookie)
+        if resultado.get("error"):
+            destino = oauth.url_erro(resultado["error"])
+        else:
+            destino = oauth.url_sucesso(resultado["code"])
+
+        resposta = RedirectResponse(destino, status_code=302)
+        resposta.delete_cookie(
+            oauth.STATE_COOKIE,
+            path="/api/auth/google",
+        )
+        return resposta
+
+    @app.post("/auth/oauth/exchange")
+    def oauth_exchange(body: OAuthExchangeIn):
+        usuario = oauth.trocar_codigo_oauth(body.code)
+        if usuario is None:
+            raise HTTPException(400, "Codigo invalido ou expirado")
+        return _resposta_autenticacao(usuario)
 
     @app.get("/users")
     def usuarios(usuario=Depends(exigir_admin)):

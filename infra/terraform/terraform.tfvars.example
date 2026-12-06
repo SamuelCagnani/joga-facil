@@ -15,3 +15,7 @@ image_tag = "latest"
 domain_name          = "joga-facil.app.br"
 www_domain           = "www.joga-facil.app.br"
 enable_custom_domain = true
+
+# Google OAuth (preencha no terraform.tfvars local ou use TF_VAR_* no CI)
+google_client_id     = "<client-id>.apps.googleusercontent.com"
+google_client_secret = "<client-secret>"

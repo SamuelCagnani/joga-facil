@@ -25,6 +25,7 @@ data "aws_iam_policy_document" "execution_extra" {
     resources = [
       aws_secretsmanager_secret.jwt.arn,
       aws_secretsmanager_secret.internal.arn,
+      aws_secretsmanager_secret.google_oauth.arn,
     ]
   }
 }

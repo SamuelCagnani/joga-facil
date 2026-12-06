@@ -5,3 +5,5 @@ bcrypt
 boto3
 email-validator
 prometheus-client
+google-auth
+requests

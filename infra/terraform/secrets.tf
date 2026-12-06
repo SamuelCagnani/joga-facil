@@ -27,3 +27,16 @@ resource "aws_secretsmanager_secret_version" "internal" {
   secret_id     = aws_secretsmanager_secret.internal.id
   secret_string = random_password.internal.result
 }
+
+resource "aws_secretsmanager_secret" "google_oauth" {
+  name                    = "${local.name}/google_oauth"
+  recovery_window_in_days = 0
+}
+
+resource "aws_secretsmanager_secret_version" "google_oauth" {
+  secret_id = aws_secretsmanager_secret.google_oauth.id
+  secret_string = jsonencode({
+    client_id     = var.google_client_id
+    client_secret = var.google_client_secret
+  })
+}

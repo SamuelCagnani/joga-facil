@@ -93,3 +93,16 @@ variable "enable_custom_domain" {
   type        = bool
   default     = true
 }
+
+variable "google_client_id" {
+  description = "Client ID publico do OAuth Google"
+  type        = string
+  default     = ""
+}
+
+variable "google_client_secret" {
+  description = "Client Secret do OAuth Google"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
