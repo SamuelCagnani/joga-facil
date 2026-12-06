@@ -26,6 +26,8 @@ partidas, executada em infraestrutura AWS gerenciada.
 
 **Dono de estabelecimento**
 - cadastro com papel `OWNER`;
+- auto-cadastro de dono; o primeiro estabelecimento é criado no painel;
+- vários estabelecimentos e quantas quadras precisar por dono;
 - gerenciamento dos próprios estabelecimentos;
 - cadastro de quadras;
 - grade semanal de funcionamento e duração dos slots;
@@ -128,9 +130,10 @@ npx playwright install chromium
 APP_URL=https://joga-facil.app.br npm run e2e
 ```
 
-E2E validado em 06/12/2026: **17/17 fluxos** cobrindo jogador (criar,
-entrar, sair, cancelar, minhas partidas e perfil), dono (CRUD, grade,
-ocupação, criação/cancelamento e bloqueios de integridade), admin (papéis,
+E2E validado em 06/12/2026: **18/18 fluxos** cobrindo jogador (criar,
+entrar, sair, cancelar, minhas partidas e perfil), dono (onboarding com
+conta nova, estabelecimento, duas quadras, grade e ocupação; CRUD; criação e
+cancelamento de partidas; bloqueios de integridade), admin (papéis,
 invalidação de token e auto-proteção) e autorização.
 
 ## Deploy

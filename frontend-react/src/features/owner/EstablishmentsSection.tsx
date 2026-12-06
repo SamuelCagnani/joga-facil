@@ -282,7 +282,7 @@ export function EstablishmentsSection({
         <EmptyState
           icon={<Building2 className="h-6 w-6" aria-hidden="true" />}
           title="Nenhum estabelecimento cadastrado"
-          description="Crie seu primeiro estabelecimento para começar a cadastrar quadras e horários."
+          description="Crie seu primeiro estabelecimento para começar. Você pode ter vários estabelecimentos e quantas quadras precisar."
           action={
             <Button size="sm" onClick={openCreate}>
               <Plus className="h-4 w-4" aria-hidden="true" />

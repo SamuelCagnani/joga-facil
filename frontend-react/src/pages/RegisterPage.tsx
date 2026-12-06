@@ -102,10 +102,10 @@ export function RegisterPage({ role }: { role: RegisterRole }) {
   return (
     <AuthShell
       eyebrow={isOwner ? 'Para donos de estabelecimento' : 'Comece a jogar'}
-      title={isOwner ? 'Cadastre seu estabelecimento' : 'Crie sua conta'}
+      title={isOwner ? 'Crie sua conta de dono' : 'Crie sua conta'}
       subtitle={
         isOwner
-          ? 'Gerencie quadras, horários e ocupação com uma conta de dono.'
+          ? 'Crie sua conta agora. No painel, você cadastra um ou mais estabelecimentos e quantas quadras precisar.'
           : 'Encontre quadras, reserve horários e entre em partidas abertas.'
       }
       variant={isOwner ? 'owner' : 'player'}
@@ -138,7 +138,7 @@ export function RegisterPage({ role }: { role: RegisterRole }) {
                   to="/cadastro-dono"
                   className="font-semibold text-emerald-400 transition hover:text-emerald-300"
                 >
-                  Cadastre seu espaço
+                  Crie sua conta de dono
                 </Link>
               </>
             )}
@@ -207,8 +207,9 @@ export function RegisterPage({ role }: { role: RegisterRole }) {
 
         {isOwner ? (
           <p className="rounded-xl border border-sky-400/15 bg-sky-500/5 px-3.5 py-3 text-xs leading-5 text-sky-200/80">
-            Sua conta será criada com o papel de dono de estabelecimento. Você
-            poderá cadastrar estabelecimentos e quadras logo após entrar.
+            Próximo passo: após criar a conta, cadastre no painel seus
+            estabelecimentos, quadras e horários. Você pode ter vários
+            estabelecimentos e quantas quadras precisar.
           </p>
         ) : null}
 

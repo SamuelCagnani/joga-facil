@@ -98,7 +98,7 @@ export function LoginPage() {
               to="/cadastro-dono"
               className="font-semibold text-emerald-400 transition hover:text-emerald-300"
             >
-              Cadastre seu espaço
+              Crie sua conta de dono
             </Link>
           </p>
         </div>

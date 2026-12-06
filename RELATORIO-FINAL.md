@@ -157,6 +157,8 @@ para erros 5xx, fila acumulada, CPU e tarefas ausentes.
 ## 7. Funcionalidades de negócio
 
 - cadastro e login de jogadores e donos;
+- auto-cadastro de dono, com estabelecimento e quadras criados no painel;
+- vários estabelecimentos e quadras por dono;
 - busca de quadras e estabelecimentos;
 - grade semanal por quadra e disponibilidade por data;
 - criação de partidas em slots livres;
@@ -180,7 +182,7 @@ para erros 5xx, fila acumulada, CPU e tarefas ausentes.
 | match-service | 69 |
 | notification-service | 9 |
 | **Total backend** | **158** |
-| Frontend E2E (Playwright) | 17 |
+| Frontend E2E (Playwright) | 18 |
 
 Todos passando, com `ruff` sem erros e `terraform validate` OK.
 
@@ -190,15 +192,16 @@ Executados contra `https://joga-facil.app.br`, em duas execuções consecutivas:
 
 - jogador: login, busca, disponibilidade, criação, entrada, saída,
   cancelamento, “Minhas partidas” e edição de perfil/senha;
-- dono: criação de estabelecimento/quadra, grade, ocupação, criação e
-  cancelamento de partidas, cancelamento de partida de jogador na própria
-  quadra, bloqueio de exclusão e de grade com reserva futura;
+- dono: onboarding com conta nova, primeiro estabelecimento, duas quadras,
+  grade e ocupação; criação de estabelecimento/quadra, grade, ocupação,
+  criação e cancelamento de partidas, cancelamento de partida de jogador na
+  própria quadra, bloqueio de exclusão e de grade com reserva futura;
 - admin: filtro de usuários, troca de papel, invalidação do token antigo e
   bloqueio de auto-rebaixamento;
 - autorização: rota protegida para anônimo, jogador não cancela partida alheia
   e dono não altera estabelecimento de outro dono.
 
-Resultado: **17/17 passando nas duas execuções**.
+Resultado: **18/18 passando nas duas execuções**.
 
 ### 8.3 Teste de concorrência
 

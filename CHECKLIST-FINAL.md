@@ -39,6 +39,8 @@ Data da validação: 06/12/2026
 ## Multi-tenant e autorização
 
 - [x] Dono só altera os próprios estabelecimentos/quadras
+- [x] Auto-cadastro de dono com onboarding no painel
+- [x] Dono pode ter vários estabelecimentos e quadras
 - [x] Jogador pode criar, entrar, sair, cancelar a própria partida e editar o perfil
 - [x] Dono pode criar e cancelar partidas na própria quadra
 - [x] Organizador/admin/dono podem cancelar partidas conforme permissão
@@ -58,7 +60,7 @@ Data da validação: 06/12/2026
 ## Testes
 
 - [x] 158 testes de backend passando
-- [x] 17 fluxos E2E Playwright passando na AWS (duas execuções)
+- [x] 18 fluxos E2E Playwright passando na AWS (duas execuções)
 - [x] `ruff` sem erros
 - [x] `terraform validate` OK
 - [x] Teste de concorrência (slot e vagas)
@@ -89,7 +91,7 @@ Data da validação: 06/12/2026
 | Tópico | `jogafacil-dev-events` |
 | E-mail | `no-reply@joga-facil.app.br` (SES produção) |
 | State | `s3://jogafacil-terraform-state-473009223019` |
-| E2E | `frontend-react/e2e/` (17 testes) |
+| E2E | `frontend-react/e2e/` (18 testes) |
 | CI | `.github/workflows/ci.yml` |
 | Deploy | `.github/workflows/deploy.yml` |
 | E2E manual | `.github/workflows/e2e.yml` |
