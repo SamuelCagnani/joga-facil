@@ -16,6 +16,14 @@ export interface AuthResponse {
   user: User;
 }
 
+export interface OAuthConfig {
+  google: boolean;
+}
+
+export interface OAuthExchangePayload {
+  code: string;
+}
+
 export interface LoginPayload {
   email: string;
   password: string;

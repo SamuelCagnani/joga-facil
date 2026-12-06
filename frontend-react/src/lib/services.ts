@@ -12,8 +12,10 @@ import type {
   MatchCreatePayload,
   MatchDetail,
   MatchFilters,
+  OAuthConfig,
   ProfileUpdateResponse,
   RegisterPayload,
+  RegisterRole,
   Role,
   Schedule,
   UpdateProfilePayload,
@@ -48,6 +50,21 @@ export const authApi = {
       method: 'PATCH',
       body: payload,
     });
+  },
+  oauthConfig() {
+    return apiRequest<OAuthConfig>('/auth/oauth/config', {
+      auth: false,
+    });
+  },
+  exchangeOAuth(code: string) {
+    return apiRequest<AuthResponse>('/auth/oauth/exchange', {
+      method: 'POST',
+      body: { code },
+      auth: false,
+    });
+  },
+  googleStartUrl(role: RegisterRole) {
+    return `/api/auth/google/start?role=${encode(role)}`;
   },
 };
 

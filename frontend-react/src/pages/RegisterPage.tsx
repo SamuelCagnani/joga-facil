@@ -9,6 +9,7 @@ import { byteLength } from '../lib/format';
 import { AuthShell } from '../components/AuthShell';
 import { Button } from '../components/Button';
 import { Field, Input, PasswordInput } from '../components/Field';
+import { OAuthButtons } from '../components/OAuthButtons';
 import { InlineError } from '../components/States';
 
 interface FormErrors {
@@ -146,6 +147,14 @@ export function RegisterPage({ role }: { role: RegisterRole }) {
         </div>
       }
     >
+      <OAuthButtons
+        role={role}
+        label={
+          isOwner
+            ? 'Criar conta de dono com Google'
+            : 'Criar conta com Google'
+        }
+      />
       <form className="space-y-4" onSubmit={handleSubmit} noValidate>
         {serverError ? <InlineError message={serverError} /> : null}
 

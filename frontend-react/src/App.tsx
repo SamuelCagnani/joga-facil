@@ -10,6 +10,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { OAuthCallbackPage } from './pages/OAuthCallbackPage';
 import { CourtsPage } from './pages/CourtsPage';
 import { CourtDetailPage } from './pages/CourtDetailPage';
 import { MatchesPage } from './pages/MatchesPage';
@@ -42,6 +43,10 @@ export default function App() {
           <Route
             path="cadastro-dono"
             element={<RegisterPage role="OWNER" />}
+          />
+          <Route
+            path="oauth/callback"
+            element={<OAuthCallbackPage />}
           />
           <Route path="quadras" element={<CourtsPage />} />
           <Route path="quadras/:id" element={<CourtDetailPage />} />

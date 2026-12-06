@@ -7,6 +7,7 @@ import { getErrorMessage } from '../lib/api';
 import { AuthShell } from '../components/AuthShell';
 import { Button } from '../components/Button';
 import { Field, Input, PasswordInput } from '../components/Field';
+import { OAuthButtons } from '../components/OAuthButtons';
 import { InlineError } from '../components/States';
 
 interface FormErrors {
@@ -104,6 +105,7 @@ export function LoginPage() {
         </div>
       }
     >
+      <OAuthButtons label="Entrar com Google" />
       <form className="space-y-4" onSubmit={handleSubmit} noValidate>
         {notice ? <InlineError message={notice} /> : null}
         {serverError ? <InlineError message={serverError} /> : null}
