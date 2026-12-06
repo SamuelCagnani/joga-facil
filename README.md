@@ -189,8 +189,6 @@ CI/CD:
 - [RELATORIO-FINAL.md](RELATORIO-FINAL.md) — relatório técnico final.
 - [CHECKLIST-FINAL.md](CHECKLIST-FINAL.md) — checklist de requisitos.
 - [DEPLOY-AWS.md](DEPLOY-AWS.md) — deploy e operação.
-- [entrega2-comunicacao.md](entrega2-comunicacao.md)
-- [entrega3-coordenacao-nomeacao-consistencia.md](entrega3-coordenacao-nomeacao-consistencia.md)
-- [entrega4-tolerancia-falhas-seguranca.md](entrega4-tolerancia-falhas-seguranca.md)
+- [docs/historico/](docs/historico/) — documentos das entregas 2, 3 e 4.
 
 A versão da Entrega 4 em Docker Compose/EC2 está preservada na tag `entrega4`.
