@@ -69,7 +69,7 @@ Data da validação: 06/12/2026
 - [x] Imagens no ECR
 - [x] Serviços ECS estáveis
 - [x] Frontend no CloudFront
-- [x] SES verificado para o remetente
+- [x] SES com domínio verificado (DKIM/MAIL FROM) e acesso de produção
 - [x] SNS/SQS operacionais
 - [x] Alarmes sem estado ALARM
 - [x] Documentação (`README`, `RELATORIO-FINAL`, `DEPLOY-AWS`, `docs/api-contract`)
@@ -84,6 +84,7 @@ Data da validação: 06/12/2026
 | Tabela | `jogafacil-dev-data` |
 | Fila | `jogafacil-dev-notifications` |
 | Tópico | `jogafacil-dev-events` |
+| E-mail | `no-reply@joga-facil.app.br` (SES produção) |
 | State | `s3://jogafacil-terraform-state-473009223019` |
 | E2E | `frontend-react/e2e/jogafacil.spec.ts` |
 | CI | `.github/workflows/ci.yml` |
@@ -91,8 +92,6 @@ Data da validação: 06/12/2026
 
 ## Limitações conhecidas
 
-- SES em sandbox: apenas e-mails verificados recebem notificação.
-- Sem domínio próprio (CloudFront padrão).
 - WAF na borda CloudFront; HTTP API não aceita associação direta de WAF.
 - App Mesh substituído por Service Connect.
 - Aurora substituído por DynamoDB.

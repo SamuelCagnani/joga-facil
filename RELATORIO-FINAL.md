@@ -212,9 +212,9 @@ Procedimento executado no ambiente AWS:
 ### 8.5 Notificações
 
 O match-service publicou eventos no SNS; o notification-service consumiu a fila
-SQS e enviou e-mail via SES. O envio para o e-mail verificado foi confirmado
-(SES `SentLast24Hours = 1`). Destinatários não verificados são rejeitados pelo
-sandbox do SES e registrados em log, sem travar a fila.
+SQS e enviou e-mail via SES a partir de `no-reply@joga-facil.app.br`. O domínio
+foi verificado com DKIM e MAIL FROM e a conta obteve acesso de produção
+(50.000/dia, 14/s). O envio de teste foi confirmado.
 
 ## 9. Implantação
 
@@ -232,14 +232,12 @@ O ambiente pode ser destruído com `terraform destroy`.
 
 ## 11. Limitações e trabalhos futuros
 
-- SES em sandbox: apenas e-mails verificados recebem notificações.
-- Sem domínio próprio; o CloudFront usa o domínio padrão.
 - WAF na borda CloudFront, pois o WAF não associa em stage de HTTP API.
 - App Mesh substituído por ECS Service Connect (App Mesh em descontinuação).
 - Aurora substituído por DynamoDB por custo e simplicidade.
 - Pagamentos reais fora de escopo.
-- Evoluções: domínio próprio com ACM, SES em produção, backups auditáveis,
-  orçamento/alarmes de custo, testes de carga e observabilidade por tracing.
+- Evoluções: backups auditáveis, orçamento/alarmes de custo, testes de carga e
+  observabilidade por tracing.
 
 ## 12. Conclusão
 

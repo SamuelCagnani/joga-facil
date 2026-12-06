@@ -63,7 +63,15 @@ curl -s https://joga-facil.app.br/api/health/user
 O primeiro deve retornar `200`, o segundo `301` com `Location` para o apex e o
 terceiro o JSON de saúde do user-service.
 
-## SES (opcional)
+## SES
 
-Para enviar de `no-reply@joga-facil.app.br`, verifique o domínio no SES e
-configure os registros DKIM. O envio atual usa um e-mail verificado.
+O domínio está verificado no SES (DKIM e MAIL FROM) e a conta tem acesso de
+produção (50.000/dia, 14/s). O notification-service envia de
+`no-reply@joga-facil.app.br`.
+
+```bash
+aws ses get-identity-verification-attributes --identities joga-facil.app.br
+aws ses get-identity-dkim-attributes --identities joga-facil.app.br
+aws ses get-identity-mail-from-domain-attributes --identities joga-facil.app.br
+aws sesv2 get-account --query '{ProductionAccessEnabled,Details}'
+```

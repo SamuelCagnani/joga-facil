@@ -79,15 +79,19 @@ APP_URL="$APP" npm run e2e
 
 ## 7. SES
 
-O SES começa em sandbox. Verifique remetente e destinatários:
+O domínio `joga-facil.app.br` está verificado no SES (DKIM + MAIL FROM) e a
+conta tem acesso de produção (50.000/dia, 14/s). O notification-service envia de
+`no-reply@joga-facil.app.br`.
 
 ```bash
-aws ses get-identity-verification-attributes \
-  --identities samuelcagnani@gmail.com --region us-east-1
+aws ses get-identity-verification-attributes --identities joga-facil.app.br
+aws ses get-identity-dkim-attributes --identities joga-facil.app.br
+aws ses get-identity-mail-from-domain-attributes --identities joga-facil.app.br
+aws sesv2 get-account --query '{ProductionAccessEnabled,Details}'
 ```
 
-O remetente usado pelo notification-service é o primeiro e-mail de
-`ses_emails`.
+A lista `ses_emails` mantém e-mails verificados usados em testes; com produção
+habilitada, qualquer destinatário pode receber.
 
 ## 8. CI/CD
 
@@ -135,8 +139,7 @@ Se for manter o ambiente, configure um orçamento no AWS Budgets.
 ## 11. Limitações
 
 - WAF protege a borda CloudFront; o WAF da AWS não associa em stage de HTTP API.
-- Domínio próprio `joga-facil.app.br` com ACM; `www` redireciona para o apex.
-- SES em sandbox exige e-mails verificados.
+- SES com produção habilitada e domínio verificado.
 - Sem pagamentos reais.
 - Uma única região.
 

@@ -175,8 +175,6 @@ CI/CD:
 
 ## Limitações conhecidas
 
-- SES em sandbox: só envia para e-mails verificados.
-- Sem domínio próprio; usamos o domínio padrão do CloudFront.
 - O WAF protege a borda CloudFront. O WAF da AWS não suporta stage de HTTP API.
 - App Mesh foi substituído por ECS Service Connect.
 - Aurora foi substituído por DynamoDB (decisão de custo e simplicidade).
