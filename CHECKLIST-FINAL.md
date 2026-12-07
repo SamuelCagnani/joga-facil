@@ -79,6 +79,7 @@ Data da validação: 06/12/2026
 - [x] Serviços ECS estáveis
 - [x] Frontend no CloudFront
 - [x] SES com domínio verificado (DKIM/MAIL FROM) e acesso de produção
+- [x] E-mails transacionais em HTML com wordmark JogaFácil e fallback texto
 - [x] Google OAuth com environment `Google OAuth` e secret no Secrets Manager
 - [x] `SES_SENDER` no user-service para verificação e recuperação
 - [x] SNS/SQS operacionais

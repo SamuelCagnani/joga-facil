@@ -23,7 +23,7 @@ partidas, executada em infraestrutura AWS gerenciada.
 - cancelamento da própria partida;
 - acompanhamento das próprias partidas;
 - edição de perfil (nome e senha);
-- notificações por e-mail.
+- notificações por e-mail transacionais com identidade visual.
 
 **Dono de estabelecimento**
 - cadastro com papel `OWNER` via e-mail/senha ou Google;

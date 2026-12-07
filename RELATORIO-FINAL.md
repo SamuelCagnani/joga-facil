@@ -173,7 +173,7 @@ para erros 5xx, fila acumulada, CPU e tarefas ausentes.
 - edição de perfil (nome e senha);
 - painel do dono com estabelecimentos, quadras, grade e ocupação;
 - administração de usuários e papéis;
-- notificações por e-mail.
+- notificações por e-mail transacionais com identidade visual.
 
 ## 8. Testes e resultados
 
