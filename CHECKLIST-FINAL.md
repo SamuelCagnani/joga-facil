@@ -63,7 +63,7 @@ Data da validação: 06/12/2026
 
 ## Testes
 
-- [x] 175 testes de backend passando
+- [x] 181 testes de backend passando
 - [x] 22 fluxos E2E Playwright passando na AWS (duas execuções)
 - [x] `ruff` sem erros
 - [x] `terraform validate` OK

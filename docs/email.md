@@ -82,11 +82,49 @@ Campos no usuário:
 
 ## Envio via SES
 
-- Remetente: `no-reply@joga-facil.app.br` (domínio verificado, DKIM/MAIL FROM).
-- O user-service recebe `SES_SENDER` no task environment.
-- A task role já tem `ses:SendEmail`.
+- Remetente: `JogaFácil <no-reply@joga-facil.app.br>` (nome de exibição; o
+  endereço vem de `SES_SENDER`).
+- Domínio verificado, DKIM/MAIL FROM e acesso de produção habilitados.
+- O user-service recebe `SES_SENDER` e `FRONTEND_URL` no task environment.
+- O notification-service recebe `SES_SENDER`, `SQS_QUEUE_URL` e
+  `FRONTEND_URL`.
+- As tasks têm `ses:SendEmail`.
+- Cada mensagem é enviada com `Body.Text` e `Body.Html` (fallback em texto).
 - O notification-service ignora domínios fictícios de demonstração
   (`@jogafacil.com`, `@example.com`) para não gerar bounce.
+
+## Identidade visual dos e-mails
+
+Os e-mails transacionais usam a mesma marca do site:
+
+- wordmark em `frontend-react/public/brand/jogafacil-logo.svg`;
+- PNG 3x em `frontend-react/public/brand/jogafacil-email.png`;
+- URL pública: `https://joga-facil.app.br/brand/jogafacil-email.png`;
+- cabeçalho `#03110e` com a logo, faixa esmeralda `#10b981` e corpo claro;
+- título, texto, código de 6 dígitos em destaque, botão esmeralda e rodapé;
+- layout em tabelas e CSS inline para Gmail, Outlook e Apple Mail;
+- `alt="JogaFácil"` e fallback em texto puro caso as imagens sejam bloqueadas.
+
+Mensagens de conta:
+
+- verificação: “Confirme seu e-mail”, código e botão para
+  `/verificar-email?email=...`;
+- recuperação: “Redefina sua senha”, código e botão para
+  `/redefinir-senha?email=...`.
+
+Mensagens de partida (notification-service):
+
+| Evento | Assunto |
+|---|---|
+| `MATCH_CREATED` | Sua partida foi criada — JogaFácil |
+| `PLAYER_JOINED` | Atualização na partida — JogaFácil |
+| `MATCH_FULL` | Partida lotada — JogaFácil |
+| `MATCH_CANCELLED` | Partida cancelada — JogaFácil |
+| `PLAYER_LEFT` | Atualização na partida — JogaFácil |
+
+Cada e-mail traz um cartão com título, quadra, estabelecimento, data, horário
+e o botão “Ver partida” (`FRONTEND_URL/partidas/{id}`). A saudação usa o nome
+do organizador ou do jogador; se o token não tiver nome, usa “Olá!”.
 
 ## Frontend
 
@@ -123,10 +161,16 @@ existir, o teste usa o Gmail padrão acima.
 
 1. Abra `https://joga-facil.app.br/cadastro` (ou `/cadastro-dono`).
 2. Cadastre uma conta com um e-mail real seu (pode usar `seuemail+codigo@gmail.com`).
-3. Abra o e-mail de `no-reply@joga-facil.app.br` e copie o código.
+3. Abra o e-mail de `JogaFácil` e confira a logo, o código em destaque e o
+   botão; copie o código.
 4. Informe o código na tela de confirmação.
 5. Faça logout e use “Esqueci minha senha”.
 6. Receba o novo código, redefina a senha e entre.
+7. Para validar a notificação, crie uma partida com um e-mail real e entre
+   com outro alias real; confira o e-mail “Atualização na partida” com o
+   cartão da partida e o botão “Ver partida”.
+8. Se as imagens estiverem bloqueadas no cliente, use “Exibir imagens” ou
+   confirme o texto alternativo “JogaFácil”.
 
 ## Troubleshooting
 

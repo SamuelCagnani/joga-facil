@@ -108,7 +108,7 @@ npm run build
 
 ## Testes
 
-Backend (175 testes):
+Backend (181 testes):
 
 ```bash
 cd user-service && ../.venv/bin/python -m pytest tests -q

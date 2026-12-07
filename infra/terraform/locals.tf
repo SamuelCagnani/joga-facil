@@ -114,6 +114,7 @@ locals {
         { name = "AWS_REGION", value = var.aws_region },
         { name = "SQS_QUEUE_URL", value = aws_sqs_queue.notifications.id },
         { name = "SES_SENDER", value = local.ses_sender },
+        { name = "FRONTEND_URL", value = "https://${var.domain_name}" },
       ]
     }
   }

@@ -181,11 +181,11 @@ para erros 5xx, fila acumulada, CPU e tarefas ausentes.
 
 | Serviço | Testes |
 |---|---|
-| user-service | 55 |
+| user-service | 58 |
 | court-service | 41 |
-| match-service | 69 |
-| notification-service | 10 |
-| **Total backend** | **175** |
+| match-service | 70 |
+| notification-service | 12 |
+| **Total backend** | **181** |
 | Frontend E2E (Playwright) | 22 |
 
 Todos passando, com `ruff` sem erros e `terraform validate` OK.
