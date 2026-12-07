@@ -2,7 +2,7 @@
 
 **Disciplina:** Sistemas Distribuídos
 **Autores:** Samuel de Mello Cagnani, Ana Carolina Fuentes
-**Data:** 05/12/2026
+**Data:** 07/12/2026
 **Repositório:** https://github.com/SamuelCagnani/joga-facil
 
 ## 1. Objetivo
@@ -231,9 +231,12 @@ Procedimento executado no ambiente AWS:
 ### 8.5 Notificações
 
 O match-service publicou eventos no SNS; o notification-service consumiu a fila
-SQS e enviou e-mail via SES a partir de `no-reply@joga-facil.app.br`. O domínio
-foi verificado com DKIM e MAIL FROM e a conta obteve acesso de produção
-(50.000/dia, 14/s). O envio de teste foi confirmado.
+SQS e enviou e-mail via SES com o remetente
+`JogaFácil <no-reply@joga-facil.app.br>`. O domínio foi verificado com DKIM e
+MAIL FROM e a conta obteve acesso de produção (50.000/dia, 14/s). Os e-mails
+transacionais usam HTML responsivo com o wordmark JogaFácil, código em
+destaque, botão e fallback em texto. O envio real foi confirmado com
+verificação, recuperação de senha e notificações de partida.
 
 ### 8.6 Verificação e recuperação por e-mail
 
@@ -255,6 +258,8 @@ expiração, tentativas, cooldown, reset e verificação; o E2E cobre as telas.
 - OAuth Google com secret no Secrets Manager, environment `Google OAuth` no
   GitHub e redirect URIs no Google Cloud.
 - `SES_SENDER` no user-service para verificação e recuperação por e-mail.
+- Entrega 4 documentada em `docs/entrega4-ambiente-atual.md`, com roteiro em
+  `docs/roteiro-entrega4.md`.
 
 ## 10. Custos
 
@@ -264,13 +269,27 @@ O ambiente pode ser destruído com `terraform destroy`.
 
 ## 11. Limitações e trabalhos futuros
 
-- WAF na borda CloudFront, pois o WAF não associa em stage de HTTP API.
+- WAF na borda CloudFront, pois o WAF não associa em stage de HTTP API; o
+  endpoint direto do API Gateway (`execute-api`) não passa pelo WAF e deve ser
+  restringido em produção.
 - App Mesh substituído por ECS Service Connect (App Mesh em descontinuação).
 - Aurora substituído por DynamoDB por custo e simplicidade.
-- Pagamentos reais fora de escopo.
+- Contas de demonstração (incluindo ADMIN) documentadas no README; não devem
+  existir em produção.
+- As tarefas ECS estão em sub-redes públicas com IP público, embora o security
+  group restrinja a entrada; a evolução recomendada é sub-rede privada com VPC
+  endpoints.
+- Sem HSTS/CSP no CloudFront e sem mTLS no tráfego interno da VPC.
+- Prometheus existe no código, mas a coleta oficial é CloudWatch; não há
+  tracing distribuído, SLO formal nem alarme específico de DLQ.
+- PITR habilitado no DynamoDB; faltam restore drill, backup cross-region e
+  alarmes de custo.
+- Sem autoscaling, staging, testes de carga ou canary.
 - Google OAuth em Testing: apenas os test users cadastrados no Google entram.
-- Evoluções: login sem senha por e-mail, MFA, notificações in-app, backups
-  auditáveis, orçamento/alarmes de custo, testes de carga e tracing.
+- Pagamentos reais, reserva privada, notificações in-app/WhatsApp e LGPD ficam
+  para a evolução do produto.
+- Evoluções: login sem senha por e-mail, MFA, notificações in-app, testes de
+  carga e tracing.
 
 ## 12. Conclusão
 

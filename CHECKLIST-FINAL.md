@@ -1,7 +1,7 @@
 # Checklist Final — JogaFácil
 
 Ambiente: https://joga-facil.app.br
-Data da validação: 06/12/2026
+Data da validação: 07/12/2026
 
 ## Funcionalidades (MVP)
 
@@ -84,7 +84,7 @@ Data da validação: 06/12/2026
 - [x] `SES_SENDER` no user-service para verificação e recuperação
 - [x] SNS/SQS operacionais
 - [x] Alarmes sem estado ALARM
-- [x] Documentação (`README`, `RELATORIO-FINAL`, `DEPLOY-AWS`, `docs/api-contract`, `docs/oauth.md`, `docs/email.md`, `docs/BACKLOG.md`)
+- [x] Documentação (`README`, `RELATORIO-FINAL`, `DEPLOY-AWS`, `docs/api-contract`, `docs/oauth.md`, `docs/email.md`, `docs/entrega4-ambiente-atual.md`, `docs/roteiro-entrega4.md`, `docs/BACKLOG.md`)
 
 ## Evidências
 
@@ -106,9 +106,19 @@ Data da validação: 06/12/2026
 
 ## Limitações conhecidas
 
-- WAF na borda CloudFront; HTTP API não aceita associação direta de WAF.
+- WAF na borda CloudFront; HTTP API não aceita associação direta de WAF. O
+  endpoint direto do API Gateway não passa pelo WAF.
 - App Mesh substituído por Service Connect.
 - Aurora substituído por DynamoDB.
-- Pagamentos reais fora de escopo.
+- Sem HSTS/CSP no CloudFront e sem mTLS no tráfego interno da VPC.
+- Tarefas ECS em sub-redes públicas com IP público; o security group restringe
+  a entrada, mas a evolução é sub-rede privada/VPC endpoints.
+- Prometheus existe no código, mas a coleta oficial é CloudWatch; sem tracing
+  distribuído, SLO formal ou alarme específico de DLQ.
+- PITR habilitado; faltam restore drill, backup cross-region e alarmes de custo.
+- Sem autoscaling, staging, testes de carga ou canary.
+- Contas de demonstração (incluindo ADMIN) não devem existir em produção.
+- Pagamentos reais, reserva privada, notificações in-app/WhatsApp e LGPD ficam
+  para a evolução do produto.
 - Google OAuth em Testing: apenas os test users cadastrados no Google entram.
 - Login sem senha, MFA e notificações in-app estão no backlog.

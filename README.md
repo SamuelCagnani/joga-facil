@@ -92,6 +92,10 @@ CloudFront + WAF
 Os usuários têm IDs fixos (`user_admin`, `user_owner`, `user_organizer`,
 `user_player`) para facilitar a demonstração.
 
+> Contas exclusivas de demonstração. Não mantenha essas credenciais em um
+> ambiente de produção; rotacione ou remova os seeds antes de abrir o sistema
+> ao público.
+
 ## Rodando o frontend localmente
 
 ```bash
@@ -207,7 +211,6 @@ CI/CD:
 - [docs/dns.md](docs/dns.md) — domínio, Route53, ACM e www.
 - [docs/oauth.md](docs/oauth.md) — OAuth Google, fluxo e configuração.
 - [docs/email.md](docs/email.md) — verificação de e-mail e recuperação de senha.
+- [docs/entrega4-ambiente-atual.md](docs/entrega4-ambiente-atual.md) — Entrega 4 no ambiente AWS atual.
+- [docs/roteiro-entrega4.md](docs/roteiro-entrega4.md) — roteiro didático da apresentação.
 - [docs/BACKLOG.md](docs/BACKLOG.md) — próximas evoluções.
-- [docs/historico/](docs/historico/) — documentos das entregas 2, 3 e 4.
-
-A versão da Entrega 4 em Docker Compose/EC2 está preservada na tag `entrega4`.

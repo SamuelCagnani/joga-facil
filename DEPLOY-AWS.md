@@ -3,8 +3,6 @@
 Arquitetura gerenciada do JogaFácil: CloudFront + WAF, API Gateway HTTP API,
 ECS Fargate com Service Connect, DynamoDB, SNS/SQS, SES e CloudWatch.
 
-A versão antiga em EC2/Docker Compose está preservada na tag `entrega4`.
-
 ## Pré-requisitos
 
 - Conta AWS com permissão de administrador
