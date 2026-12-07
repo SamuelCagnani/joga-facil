@@ -7,14 +7,18 @@ from app.worker import consumir_lote, processar_evento
 
 def _evento(tipo="MATCH_CREATED", **alteracoes):
     dados = {
+        "id": "match_1",
         "match_id": "match_1",
         "title": "Pelada Teste",
         "date": "2030-01-01",
         "start_time": "20:00",
         "end_time": "21:30",
         "court_name": "Arena Central",
+        "establishment_name": "Arena Esportiva",
         "organizer_email": "ana@teste.com",
+        "organizer_name": "Ana",
         "player_email": "bia@teste.com",
+        "player_name": "Bia",
     }
     dados.update(alteracoes)
     return {
@@ -25,6 +29,11 @@ def _evento(tipo="MATCH_CREATED", **alteracoes):
         "service": "match-service",
         "data": dados,
     }
+
+
+@pytest.fixture(autouse=True)
+def ambiente(monkeypatch):
+    monkeypatch.setenv("FRONTEND_URL", "https://joga-facil.app.br")
 
 
 def test_processar_evento_envia_email_para_organizador_e_jogador(
@@ -48,10 +57,55 @@ def test_processar_evento_envia_email_para_organizador_e_jogador(
     assert destinos == {"ana@teste.com", "bia@teste.com"}
 
     for chamada in ses.send_email.call_args_list:
-        assert chamada.kwargs["Source"] == "no-reply@jogafacil.com"
+        assert (
+            chamada.kwargs["Source"]
+            == "JogaFácil <no-reply@jogafacil.com>"
+        )
         corpo = chamada.kwargs["Message"]["Body"]["Text"]["Data"]
+        html = chamada.kwargs["Message"]["Body"]["Html"]["Data"]
         assert "Pelada Teste" in corpo
         assert "Arena Central" in corpo
+        assert "Pelada Teste" in html
+        assert "Arena Central" in html
+        assert (
+            "https://joga-facil.app.br/brand/jogafacil-email.png"
+            in html
+        )
+        assert "https://joga-facil.app.br/partidas/match_1" in html
+
+
+def test_personaliza_saudacao_e_texto_por_papel(monkeypatch):
+    monkeypatch.setenv("SES_SENDER", "no-reply@jogafacil.com")
+    ses = MagicMock()
+
+    processar_evento(
+        json.dumps(_evento("PLAYER_JOINED")),
+        ses=ses,
+    )
+
+    htmls = {
+        chamada.kwargs["Destination"]["ToAddresses"][0]: chamada.kwargs[
+            "Message"
+        ]["Body"]["Html"]["Data"]
+        for chamada in ses.send_email.call_args_list
+    }
+    assert "Olá, Ana!" in htmls["ana@teste.com"]
+    assert "Um jogador entrou na sua partida" in htmls["ana@teste.com"]
+    assert "Olá, Bia!" in htmls["bia@teste.com"]
+    assert "Sua vaga está confirmada" in htmls["bia@teste.com"]
+
+
+def test_assunto_de_partida_cancelada(monkeypatch):
+    monkeypatch.setenv("SES_SENDER", "no-reply@jogafacil.com")
+    ses = MagicMock()
+
+    processar_evento(
+        json.dumps(_evento("MATCH_CANCELLED")),
+        ses=ses,
+    )
+
+    assunto = ses.send_email.call_args.kwargs["Message"]["Subject"]["Data"]
+    assert assunto == "Partida cancelada — JogaFácil"
 
 
 def test_processar_evento_nao_duplica_email(monkeypatch):

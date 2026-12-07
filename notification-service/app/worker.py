@@ -5,15 +5,9 @@ import threading
 
 import boto3
 
-logger = logging.getLogger("notification-service")
+from app.email_templates import email_partida
 
-ASSUNTOS = {
-    "MATCH_CREATED": "JogaFacil: nova partida criada",
-    "PLAYER_JOINED": "JogaFacil: jogador entrou na partida",
-    "MATCH_FULL": "JogaFacil: partida lotada",
-    "MATCH_CANCELLED": "JogaFacil: partida cancelada",
-    "PLAYER_LEFT": "JogaFacil: jogador saiu da partida",
-}
+logger = logging.getLogger("notification-service")
 
 _sqs = None
 _ses = None
@@ -49,23 +43,18 @@ def emails_do_evento(dados):
     )
 
 
-def assunto_evento(tipo):
-    return ASSUNTOS.get(tipo, "JogaFacil: notificacao de partida")
+def _remetente_com_nome(remetente):
+    if "<" in remetente:
+        return remetente
+    return f"JogaFácil <{remetente}>"
 
 
-def corpo_evento(evento):
-    dados = evento.get("data", {})
-    linhas = [
-        f"Evento: {evento.get('type', '')}",
-        f"Partida: {dados.get('title', '')}",
-        f"Quadra: {dados.get('court_name', '')}",
-        (
-            f"Data: {dados.get('date', '')} "
-            f"{dados.get('start_time', '')} - "
-            f"{dados.get('end_time', '')}"
-        ),
-    ]
-    return "\n".join(linhas)
+def _nome_destinatario(dados, email):
+    if email == dados.get("organizer_email"):
+        return dados.get("organizer_name")
+    if email == dados.get("player_email"):
+        return dados.get("player_name")
+    return None
 
 
 def _parse_evento(mensagem):
@@ -85,19 +74,28 @@ def processar_evento(mensagem, ses=None):
         return 0
 
     ses = ses or _ses_client()
-    remetente = os.getenv("SES_SENDER", "no-reply@jogafacil.com")
-    assunto = assunto_evento(evento.get("type", ""))
-    corpo = corpo_evento(evento)
+    remetente = os.getenv("SES_SENDER", "no-reply@joga-facil.app.br")
+    frontend_url = os.getenv("FRONTEND_URL")
 
     enviados = 0
     for email in destinatarios:
         try:
+            nome = _nome_destinatario(dados, email)
+            assunto, texto, html = email_partida(
+                evento,
+                email,
+                nome,
+                frontend_url,
+            )
             ses.send_email(
-                Source=remetente,
+                Source=_remetente_com_nome(remetente),
                 Destination={"ToAddresses": [email]},
                 Message={
                     "Subject": {"Data": assunto, "Charset": "UTF-8"},
-                    "Body": {"Text": {"Data": corpo, "Charset": "UTF-8"}},
+                    "Body": {
+                        "Text": {"Data": texto, "Charset": "UTF-8"},
+                        "Html": {"Data": html, "Charset": "UTF-8"},
+                    },
                 },
             )
             enviados += 1

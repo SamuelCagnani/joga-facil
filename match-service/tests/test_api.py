@@ -44,12 +44,14 @@ def _token(
     email="ana@teste.com",
     papel="ORGANIZER",
     ver=0,
+    nome=None,
 ):
     agora = datetime.now(timezone.utc)
     return jwt.encode(
         {
             "sub": user_id,
             "email": email,
+            "name": nome or email,
             "role": papel,
             "ver": ver,
             "iat": agora,
@@ -63,9 +65,17 @@ def _token(
     )
 
 
-def _auth(user_id="user_1", email="ana@teste.com", papel="ORGANIZER", ver=0):
+def _auth(
+    user_id="user_1",
+    email="ana@teste.com",
+    papel="ORGANIZER",
+    ver=0,
+    nome=None,
+):
     return {
-        "Authorization": f"Bearer {_token(user_id, email, papel, ver)}"
+        "Authorization": (
+            f"Bearer {_token(user_id, email, papel, ver, nome)}"
+        )
     }
 
 
@@ -201,6 +211,25 @@ def test_join_incrementa_participantes(cliente, eventos):
         "MATCH_CREATED",
         "PLAYER_JOINED",
     ]
+
+
+def test_join_publica_nome_do_jogador(cliente, eventos):
+    partida = cliente.post(
+        "/matches",
+        json=_partida_valida(max_players=3),
+        headers=_auth(),
+    ).json()
+
+    resposta = cliente.post(
+        f"/matches/{partida['id']}/join",
+        headers=_auth("user_2", "bia@teste.com", "PLAYER", nome="Bia"),
+    )
+
+    assert resposta.status_code == 200
+    evento = [
+        item for item in eventos if item["type"] == "PLAYER_JOINED"
+    ][0]
+    assert evento["data"]["player_name"] == "Bia"
 
 
 def test_join_em_partida_lotada_retorna_409(cliente, eventos):

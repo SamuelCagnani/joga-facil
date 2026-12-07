@@ -181,11 +181,13 @@ def _usuario_normalizado(usuario):
     }
 
 
-def _dados_evento(item, player_email=None):
+def _dados_evento(item, player_email=None, player_name=None):
     dados = persistence.publico(item)
     dados["organizer_email"] = item.get("organizer_email")
     if player_email:
         dados["player_email"] = player_email
+    if player_name:
+        dados["player_name"] = player_name
     return {
         chave: valor
         for chave, valor in dados.items()
@@ -511,7 +513,11 @@ def join_match(match_id: str, usuario=Depends(usuario_atual)):
     except persistence.Conflito as erro:
         raise HTTPException(status_code=409, detail=str(erro))
 
-    dados = _dados_evento(item, participante["email"])
+    dados = _dados_evento(
+        item,
+        participante["email"],
+        usuario.get("name"),
+    )
     persistence.publicar_evento("PLAYER_JOINED", dados)
 
     partida = persistence.publico(item)
@@ -532,7 +538,11 @@ def leave_match(match_id: str, usuario=Depends(usuario_atual)):
 
     persistence.publicar_evento(
         "PLAYER_LEFT",
-        _dados_evento(item, usuario.get("email")),
+        _dados_evento(
+            item,
+            usuario.get("email"),
+            usuario.get("name"),
+        ),
     )
 
     return Response(status_code=204)
