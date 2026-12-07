@@ -24,12 +24,13 @@ def cliente(monkeypatch):
 def emails(monkeypatch):
     enviados = []
 
-    def fake(destinatario, assunto, corpo):
+    def fake(destinatario, assunto, corpo, html=None):
         enviados.append(
             {
                 "destinatario": destinatario,
                 "assunto": assunto,
                 "corpo": corpo,
+                "html": html,
             }
         )
 
@@ -37,8 +38,14 @@ def emails(monkeypatch):
     return enviados
 
 
-def _registrar(cliente, email="ana@teste.com", senha="senha1234", role=None):
-    corpo = {"email": email, "name": "Ana", "password": senha}
+def _registrar(
+    cliente,
+    email="ana@teste.com",
+    senha="senha1234",
+    role=None,
+    nome="Ana",
+):
+    corpo = {"email": email, "name": nome, "password": senha}
     if role is not None:
         corpo["role"] = role
     return cliente.post("/auth/register", json=corpo)
@@ -217,6 +224,59 @@ def test_forgot_email_desconhecido_retorna_202_sem_email(cliente, emails):
 
     assert resposta.status_code == 202
     assert emails == []
+
+
+def test_email_verificacao_usa_html_branding(cliente, emails, monkeypatch):
+    monkeypatch.setenv("FRONTEND_URL", "https://joga-facil.app.br")
+    resposta = _registrar(cliente)
+    assert resposta.status_code == 201
+
+    enviado = emails[-1]
+    codigo = _codigo(emails)
+    assert enviado["assunto"] == "Confirme seu e-mail no JogaFácil"
+    assert "Olá, Ana!" in enviado["html"]
+    assert codigo in enviado["corpo"]
+    assert codigo in enviado["html"]
+    assert (
+        "https://joga-facil.app.br/brand/jogafacil-email.png"
+        in enviado["html"]
+    )
+    assert (
+        "https://joga-facil.app.br/verificar-email?email=ana%40teste.com"
+        in enviado["html"]
+    )
+
+
+def test_email_reset_usa_html_branding(cliente, emails, monkeypatch):
+    monkeypatch.setenv("FRONTEND_URL", "https://joga-facil.app.br")
+    _criar_verificado(cliente)
+    resposta = cliente.post(
+        "/auth/forgot-password",
+        json={"email": "ana@teste.com"},
+    )
+    assert resposta.status_code == 202
+
+    enviado = emails[-1]
+    codigo = _codigo(emails)
+    assert enviado["assunto"] == "Redefinição de senha — JogaFácil"
+    assert "Olá, Ana!" in enviado["html"]
+    assert codigo in enviado["html"]
+    assert (
+        "https://joga-facil.app.br/redefinir-senha?email=ana%40teste.com"
+        in enviado["html"]
+    )
+
+
+def test_email_escapa_nome_no_html(cliente, emails, monkeypatch):
+    monkeypatch.setenv("FRONTEND_URL", "https://joga-facil.app.br")
+    resposta = _registrar(
+        cliente,
+        nome="Ana <script>alert(1)</script>",
+    )
+    assert resposta.status_code == 201
+    enviado = emails[-1]
+    assert "Ana &lt;script&gt;" in enviado["html"]
+    assert "<script>alert(1)</script>" not in enviado["html"]
 
 
 def test_admin_cria_verificado_e_verifica_pendente(cliente):

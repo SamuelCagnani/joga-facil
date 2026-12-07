@@ -34,6 +34,7 @@ from app.database import (
     salvar_codigo_verificacao,
 )
 from app.email import enviar_email
+from app.email_templates import email_reset, email_verificacao
 from app.observability import (
     MetricsMiddleware,
     configurar_logs,
@@ -96,24 +97,25 @@ def _codigo_expirado(expira_em):
         return True
 
 
-def _enviar_codigo(destinatario, codigo, tipo):
+def _enviar_codigo(destinatario, codigo, tipo, nome=None):
+    frontend_url = os.getenv("FRONTEND_URL")
     if tipo == "verificacao":
-        assunto = "Confirme seu e-mail no JogaFacil"
-        corpo = (
-            "Recebemos seu cadastro no JogaFacil.\n\n"
-            f"Seu codigo de verificacao e {codigo}.\n"
-            "Ele expira em 15 minutos.\n"
+        assunto, corpo, html = email_verificacao(
+            nome,
+            destinatario,
+            codigo,
+            frontend_url,
         )
     else:
-        assunto = "Recuperacao de senha - JogaFacil"
-        corpo = (
-            "Recebemos um pedido de recuperacao de senha.\n\n"
-            f"Seu codigo de recuperacao e {codigo}.\n"
-            "Ele expira em 15 minutos. Se nao foi voce, ignore este e-mail.\n"
+        assunto, corpo, html = email_reset(
+            nome,
+            destinatario,
+            codigo,
+            frontend_url,
         )
 
     try:
-        enviar_email(destinatario, assunto, corpo)
+        enviar_email(destinatario, assunto, corpo, html)
     except Exception:
         logger.exception("falha ao enviar e-mail para %s", destinatario)
 
@@ -295,7 +297,12 @@ def criar_app(jwt_secret=None):
             agora + CODIGO_TTL,
             agora,
         )
-        _enviar_codigo(usuario["email"], codigo, "verificacao")
+        _enviar_codigo(
+            usuario["email"],
+            codigo,
+            "verificacao",
+            usuario.get("name"),
+        )
 
         return {
             "requires_verification": True,
@@ -464,6 +471,7 @@ def criar_app(jwt_secret=None):
                     usuario["email"],
                     codigo,
                     "verificacao",
+                    usuario.get("name"),
                 )
 
         return {
@@ -487,7 +495,12 @@ def criar_app(jwt_secret=None):
                     agora + CODIGO_TTL,
                     agora,
                 )
-                _enviar_codigo(usuario["email"], codigo, "reset")
+                _enviar_codigo(
+                    usuario["email"],
+                    codigo,
+                    "reset",
+                    usuario.get("name"),
+                )
 
         return {
             "message": (
