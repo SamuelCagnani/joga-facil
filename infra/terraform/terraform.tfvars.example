@@ -19,3 +19,9 @@ enable_custom_domain = true
 # Google OAuth (preencha no terraform.tfvars local ou use TF_VAR_* no CI)
 google_client_id     = "<client-id>.apps.googleusercontent.com"
 google_client_secret = "<client-secret>"
+
+# Custos e créditos (valores de referência; ajuste conforme o Billing)
+budget_monthly_usd   = 90
+credit_remaining_usd = 105.28
+credit_period_start  = "2026-12-07_00:00"
+credit_period_end    = "2026-12-16_00:00"

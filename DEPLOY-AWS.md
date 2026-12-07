@@ -169,17 +169,43 @@ aws cloudwatch list-dashboards
 aws cloudwatch describe-alarms --state-value ALARM
 ```
 
-## 10. Custos
+## 10. Custos e alertas de crédito
 
-A configuração evita NAT Gateway e ALB. O custo estimado é de aproximadamente
-US$ 30 por duas semanas com o ambiente ligado. Para parar:
+O custo real observado no Cost Explorer até 07/12/2026 é de **US$ 34,70** de uso
+bruto, integralmente coberto por **−US$ 34,70** de créditos (líquido US$ 0). O
+Billing mostra aproximadamente **US$ 105,28 restantes** de crédito. O run rate
+bruto atual é de ~**US$ 90/mês** com o ambiente ECS ligado 24/7 (Fargate ~54,
+IPv4 público ~22, WAF ~8, VPC Link ~7, demais ~4).
+
+Budgets em `infra/terraform/budgets.tf`, com e-mail para
+`samuelcagnani@gmail.com`:
+
+| Budget | Limite | Alertas |
+|---|---:|---|
+| `jogafacil-dev-mensal` (bruto) | US$ 90/mês | 50/80/100% actual + 100% forecast |
+| `jogafacil-dev-credito` (período) | US$ 105,28 (07/12–16/12) | 50/80/100% actual + 100% forecast |
+| `jogafacil-dev-credito-esgotado` (líquido) | US$ 1/mês | 100% actual |
+
+Os budgets são somente de notificação; não interrompem o ambiente. Verificar:
 
 ```bash
-cd infra/terraform
-terraform destroy
+aws budgets describe-budgets --account-id 473009223019 \
+  --query 'Budgets[].{nome:BudgetName,limite:BudgetLimit.Amount,tipo:TimeUnit}'
 ```
 
-Se for manter o ambiente, configure um orçamento no AWS Budgets.
+O ambiente fica ligado até **15/12/2026**. Depois disso, decidir entre:
+
+```bash
+# encerrar tudo
+cd infra/terraform
+terraform destroy
+
+# ou manter reduzido: match 3 -> 1 (perde o failover/Bully)
+```
+
+O EC2 antigo já foi encerrado; não há instâncias, volumes, EIPs, NAT Gateway
+ou ALB ociosos. Google OAuth/Gmail, GitHub e ferramentas open source não têm
+custo; o domínio `.app.br` é ~R$ 40/ano e o Route53 US$ 0,50/mês.
 
 ## 11. Limitações
 

@@ -263,9 +263,54 @@ expiração, tentativas, cooldown, reset e verificação; o E2E cobre as telas.
 
 ## 10. Custos
 
-A arquitetura evita NAT Gateway e ALB. O custo estimado é de aproximadamente
-US$ 30 por duas semanas com o ambiente ligado, dentro do crédito disponível.
-O ambiente pode ser destruído com `terraform destroy`.
+A arquitetura evita NAT Gateway e ALB. O custo real observado no Cost Explorer
+até 07/12/2026:
+
+| Período | Uso bruto AWS | Créditos | Líquido |
+|---|---:|---:|---:|
+| Setembro/2026 | US$ 0,35 | −US$ 0,35 | US$ 0,00 |
+| Outubro/2026 | US$ 10,33 | −US$ 10,33 | US$ 0,00 |
+| Novembro/2026 | US$ 16,29 | −US$ 16,29 | US$ 0,00 |
+| Dezembro/2026 (1–7) | US$ 7,73 | −US$ 7,73 | US$ 0,00 |
+| **Total** | **US$ 34,70** | **−US$ 34,70** | **US$ 0,00** |
+
+O Billing informa US$ 113,01 de crédito disponível, US$ 26,99 já usado e
+aproximadamente **US$ 105,28 restantes** (estimativa no momento da consulta).
+O crédito cobre integralmente a conta; a conta líquida está em US$ 0.
+
+O run rate bruto atual é de aproximadamente **US$ 90/mês**, com o ambiente ECS
+ligado 24/7:
+
+| Item | US$/mês (aprox.) |
+|---|---:|
+| ECS Fargate — 6 tarefas 0.25 vCPU / 512 MB | ~54 |
+| IPv4 público — 6 tarefas ECS | ~22 |
+| WAF | ~8 |
+| VPC Link | ~7 |
+| Route53 | 0,50 |
+| KMS, Secrets, SES, DynamoDB, CloudWatch, etc. | ~3–5 |
+| **Total bruto** | **~90–95** |
+
+O EC2 da versão anterior (t3.small/t3.micro) foi encerrado em 06/12/2026; não
+há instâncias, volumes, EIPs, NAT Gateway ou ALB ociosos. O forecast de
+US$ 19,04 do Cost Explorer ainda é influenciado pela migração e não representa
+o run rate atual; o último dia cheio (06/12) foi US$ 3,76 e o recorrente é
+~US$ 2,95/dia.
+
+Alertas configurados no AWS Budgets (`infra/terraform/budgets.tf`), com e-mail
+para `samuelcagnani@gmail.com`:
+
+- **mensal bruto**: US$ 90/mês, alertas em 50/80/100% actual e 100% forecast;
+- **crédito por período**: US$ 105,28 de 07/12 a 16/12, alertas em 50/80/100%
+  actual e 100% forecast (80% ≈ US$ 84,22, aviso quando restarem ~US$ 21);
+- **crédito esgotado**: US$ 1/mês líquido, alerta em 100% actual quando os
+  créditos deixarem de cobrir a conta.
+
+Os budgets são apenas de notificação; não param o ambiente. O ambiente será
+mantido ligado até 15/12/2026, conforme decidido; depois disso a equipe decide
+entre `terraform destroy` ou manter reduzido. Google OAuth/Gmail, GitHub e as
+ferramentas open source não têm custo; o domínio `.app.br` custa ~R$ 40/ano no
+Registro.br e o Route53 US$ 0,50/mês.
 
 ## 11. Limitações e trabalhos futuros
 

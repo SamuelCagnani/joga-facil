@@ -106,3 +106,27 @@ variable "google_client_secret" {
   default     = ""
   sensitive   = true
 }
+
+variable "budget_monthly_usd" {
+  description = "Limite mensal bruto do AWS Budgets, em USD"
+  type        = number
+  default     = 90
+}
+
+variable "credit_remaining_usd" {
+  description = "Crédito restante estimado no início do período, em USD"
+  type        = number
+  default     = 105.28
+}
+
+variable "credit_period_start" {
+  description = "Início do período do budget de crédito (YYYY-MM-DD_HH:MM)"
+  type        = string
+  default     = "2026-12-07_00:00"
+}
+
+variable "credit_period_end" {
+  description = "Fim do período do budget de crédito (YYYY-MM-DD_HH:MM)"
+  type        = string
+  default     = "2026-12-16_00:00"
+}
