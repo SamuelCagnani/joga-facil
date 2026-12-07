@@ -86,6 +86,7 @@ Data da validação: 07/12/2026
 - [x] Alarmes sem estado ALARM
 - [x] AWS Budgets: mensal bruto US$ 90, crédito US$ 105,28 e crédito esgotado US$ 1
 - [x] Crédito AWS cobrindo a conta (US$ 34,70 uso / −US$ 34,70 crédito; líquido US$ 0)
+- [ ] Expiração dos créditos conferida em Billing → Credits (pendente)
 - [x] Documentação (`README`, `RELATORIO-FINAL`, `DEPLOY-AWS`, `docs/api-contract`, `docs/oauth.md`, `docs/email.md`, `docs/entrega4-ambiente-atual.md`, `docs/roteiro-entrega4.md`, `docs/BACKLOG.md`)
 
 ## Evidências

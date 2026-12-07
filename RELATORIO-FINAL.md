@@ -306,11 +306,13 @@ para `samuelcagnani@gmail.com`:
 - **crédito esgotado**: US$ 1/mês líquido, alerta em 100% actual quando os
   créditos deixarem de cobrir a conta.
 
-Os budgets são apenas de notificação; não param o ambiente. O ambiente será
-mantido ligado até 15/12/2026, conforme decidido; depois disso a equipe decide
-entre `terraform destroy` ou manter reduzido. Google OAuth/Gmail, GitHub e as
-ferramentas open source não têm custo; o domínio `.app.br` custa ~R$ 40/ano no
-Registro.br e o Route53 US$ 0,50/mês.
+Os budgets são apenas de notificação; não param o ambiente. A data de
+expiração de cada crédito deve ser conferida em **Billing → Credits**; o budget
+de crédito esgotado cobre o caso de o crédito terminar antes do previsto. O
+ambiente será mantido ligado até 15/12/2026, conforme decidido; depois disso a
+equipe decide entre `terraform destroy` ou manter reduzido. Google
+OAuth/Gmail, GitHub e as ferramentas open source não têm custo; o domínio
+`.app.br` custa ~R$ 40/ano no Registro.br e o Route53 US$ 0,50/mês.
 
 ## 11. Limitações e trabalhos futuros
 

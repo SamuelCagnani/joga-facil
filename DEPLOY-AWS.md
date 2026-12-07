@@ -193,6 +193,10 @@ aws budgets describe-budgets --account-id 473009223019 \
   --query 'Budgets[].{nome:BudgetName,limite:BudgetLimit.Amount,tipo:TimeUnit}'
 ```
 
+Confira a data de expiração de cada crédito em **Billing → Credits**; o budget
+`jogafacil-dev-credito-esgotado` cobre o caso de o crédito terminar antes do
+previsto.
+
 O ambiente fica ligado até **15/12/2026**. Depois disso, decidir entre:
 
 ```bash
